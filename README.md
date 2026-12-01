@@ -1,10 +1,14 @@
 # governanca-debian
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Governance for **Claude Code** to analyze and update the drivers, firmware and packages of a Debian 13
 (trixie) laptop, with rules, guards and an audit trail. It covers the hard case of a hybrid NVIDIA GPU with
 **Secure Boot enabled**.
 
-Tested on a Dell G15 5530 (i7-13650HX, Intel UHD + RTX 3050 6GB Laptop).
+Tested on a Dell G15 5530 (i7-13650HX, Intel UHD + RTX 3050 6GB Laptop). The checks are generic, but the rules
+learned on this machine (driver 550, modeset, Dell ACPI events) are documented as such: adapt `CLAUDE.md` and
+the domain rules to your hardware before relying on them.
 
 The tooling is a single Rust binary, `governance`, built from a Cargo workspace organized as Clean
 Architecture horizontal slices with DDD bounded contexts (see [docs/architecture.md](docs/architecture.md)).
@@ -15,8 +19,8 @@ Architecture horizontal slices with DDD bounded contexts (see [docs/architecture
 sudo apt install rustc cargo          # Debian packages, Rust 1.85
 cargo build --release
 cargo test --workspace
-jq -f config/settings-migration.jq .claude/settings.json > .claude/settings.json.new && mv .claude/settings.json.new .claude/settings.json   # merges the guard/audit hooks into the existing settings
 ./target/release/governance analyze
+./target/release/governance schedule install   # optional weekly analysis
 ```
 
 ## Commands
@@ -98,10 +102,18 @@ After `update --apply` the machine shows the blue **Perform MOK management** scr
 ## Claude Code settings are merged, never overwritten
 
 `.claude/settings.json` is shared with other tooling (for example the ai-first harness hooks and MCP
-permissions). `config/settings-migration.jq` changes only what belongs to this project: it removes permissions
-for the retired bash scripts, adds the `governance` permissions without duplicates and points the legacy
-`guarda.sh`/`auditoria.sh` hook entries to `governance guard`/`governance audit`. Every other key, hook and
-permission is kept, and running it twice changes nothing.
+permissions). The committed file already wires `governance guard` and `governance audit`. When a checkout still
+has the settings from the bash era, merge instead of copying:
+
+```bash
+jq -f config/settings-migration.jq .claude/settings.json > .claude/settings.json.new \
+  && mv .claude/settings.json.new .claude/settings.json
+```
+
+`config/settings-migration.jq` changes only what belongs to this project: it removes permissions for the retired
+bash scripts, adds the `governance` permissions without duplicates and points the legacy `guarda.sh` /
+`auditoria.sh` hook entries to `governance guard` / `governance audit`. Every other key, hook and permission is
+kept, and running it twice changes nothing.
 
 ## Documentation
 
@@ -109,3 +121,14 @@ permission is kept, and running it twice changes nothing.
 - [docs/architecture.md](docs/architecture.md) — layers, bounded contexts, how to extend
 - [docs/community-rtx3050-debian13.md](docs/community-rtx3050-debian13.md) — community issues and fixes, with sources
 - [docs/history/](docs/history/) — every intervention on this machine
+
+## Contributing
+
+Issues and pull requests are welcome. Keep the conventions in [CLAUDE.md](CLAUDE.md): English only, no code
+comments, business rules in `domain` with unit tests, `cargo build --release` without warnings and
+`cargo test --workspace` green.
+
+## License
+
+[MIT](LICENSE). The tool runs privileged operations (package upgrades, MOK enrollment, firmware flashing) only
+after a simulation and an explicit `--apply`; use it at your own risk.

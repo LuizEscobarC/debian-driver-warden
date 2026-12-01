@@ -45,8 +45,24 @@ The weekly bash timer (`governanca-analise`) was replaced by `governance-analysi
 ## Also on this date
 
 - All `Co-Authored-By` trailers were removed from the history; commits carry no AI attribution.
-- The organization-managed hooks forbid editing `.claude/settings.json` and force-pushing `main`
-  from Claude Code. The settings change ships as `config/settings-migration.jq`, an incremental and idempotent
-  merge that keeps the ai-first harness entries (overwriting the file would break that harness); the user applies
-  it and runs the force push. Until then, ignored shims at `.claude/hooks/guarda.sh` and `auditoria.sh` forward
-  the legacy hook entries to the `governance` binary.
+- The organization-managed hooks forbid editing `.claude/settings.json` and force-pushing `main` from Claude
+  Code, so the user ran both final steps:
+  - **History:** the three original commit messages were translated to English and every AI attribution trailer
+    was removed. The rewritten work was first published as the `rust-rewrite` branch (a plain push), then the user
+    replaced `main` with `git push --force-with-lease=main:d19d168 origin main` (`d19d168` → `5921ea1`).
+  - **Settings:** overwriting `.claude/settings.json` would break the ai-first harness that shares it, so the
+    change ships as `config/settings-migration.jq`, an incremental and idempotent merge that only touches this
+    project's permissions and hook entries. The user applied it; the hooks now call `governance guard` and
+    `governance audit` directly.
+  - While both steps were pending, two ignored one-line shims at `.claude/hooks/guarda.sh` and `auditoria.sh`
+    forwarded the legacy hook entries to the binary. They were deleted once the merged settings were in place.
+
+## Final state
+
+| Item | State |
+|---|---|
+| GitHub `main` | rewritten history, English only, no attribution trailers |
+| `.claude/settings.json` | merged: `governance guard` (PreToolUse) and `governance audit` (PostToolUse) |
+| Weekly analysis | `governance-analysis.timer`, next run on Monday at 10:00 |
+| Tests | 62 passing, release build without warnings |
+| Visibility | open source under the MIT license; the full history was checked for serial numbers, hostnames and e-mails before publishing |

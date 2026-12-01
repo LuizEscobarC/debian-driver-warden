@@ -2,10 +2,6 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(./scripts/analise.sh:*)",
-      "Bash(scripts/analise.sh:*)",
-      "Bash(./scripts/atualizar.sh)",
-      "Bash(scripts/atualizar.sh)",
       "Bash(lspci:*)",
       "Bash(lsmod:*)",
       "Bash(uname:*)",
@@ -21,16 +17,21 @@
       "Bash(dkms status:*)",
       "Bash(journalctl:*)",
       "Bash(systemctl --failed:*)",
-      "Bash(shellcheck:*)"
+      "Bash(./target/release/governance analyze:*)",
+      "Bash(./target/release/governance update)",
+      "Bash(./target/release/governance help)",
+      "Bash(cargo build:*)",
+      "Bash(cargo test:*)",
+      "Bash(lsusb:*)"
     ],
     "ask": [
-      "Bash(./scripts/atualizar.sh --aplicar:*)",
-      "Bash(scripts/atualizar.sh --aplicar:*)",
       "Bash(pkexec:*)",
       "Bash(sudo:*)",
       "Bash(apt-get install:*)",
       "Bash(apt install:*)",
-      "Bash(git push:*)"
+      "Bash(git push:*)",
+      "Bash(./target/release/governance update --apply:*)",
+      "Bash(./target/release/governance schedule:*)"
     ],
     "deny": [
       "Bash(dd:*)",
@@ -47,7 +48,10 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guarda.sh" }
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/target/release/governance guard"
+          }
         ]
       }
     ],
@@ -55,7 +59,10 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/auditoria.sh" }
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/target/release/governance audit"
+          }
         ]
       }
     ]

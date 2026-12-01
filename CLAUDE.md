@@ -55,7 +55,8 @@ is new** on the machine (comparison with `reports/latest-snapshot.json`). Always
     is a symptom**. ℹ️ items in the report are not problems. See `docs/community-rtx3050-debian13.md`.
 12. Third-party repositories (e.g. Pritunl) only with a pinned key fingerprint
     (see `docs/history/2026-12-01-pritunl-client.md`).
-13. History rewrites and force pushes to `main` are blocked by the organization hook: the user runs them.
+13. History rewrites and force pushes to `main` are blocked by the organization hook: the user runs them
+    (with `--force-with-lease` pinned to the expected remote commit).
 14. **Never overwrite `.claude/settings.json`**: it is shared with the ai-first harness. Change it only through
     `config/settings-migration.jq` (incremental, idempotent), and only the user applies it (organization hook).
 
