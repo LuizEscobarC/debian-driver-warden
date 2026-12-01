@@ -9,7 +9,8 @@ Follow the steps **in order**. Never skip the simulation.
 
 1. **Before:** run `/analyze` to record the initial state.
 2. **Simulate:** run `./target/release/governance update` (no flags). Summarize the plan, the packages
-   that would be upgraded, the NVIDIA driver state and the available firmware.
+   that would be upgraded, the NVIDIA driver state, the workstation packages/repositories to add and the
+   available firmware. Use `--no-workstation` if the user only wants drivers and system packages.
 3. **Confirm:** ask whether to apply. If firmware (BIOS/SSD) is available, ask **separately** whether to
    flash it and remind the user the laptop must be on AC power.
 4. **Apply:** run `./target/release/governance update --apply` (add `--firmware` only if authorized).

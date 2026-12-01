@@ -1,4 +1,5 @@
 use domain::update::{KeyEnrollment, UpdateContext};
+use domain::workstation::Repository;
 
 use crate::OperationalError;
 
@@ -29,6 +30,15 @@ pub trait FirmwareUpdater {
     fn refresh_metadata(&self) -> Result<(), OperationalError>;
     fn flash(&self) -> Result<(), OperationalError>;
     fn pending(&self) -> Vec<String>;
+}
+
+pub trait RepositoryRegistrar {
+    fn register(&self, repository: &Repository) -> Result<String, OperationalError>;
+}
+
+pub trait HomeMaintenance {
+    fn secure_ssh(&self) -> Result<Vec<String>, OperationalError>;
+    fn hook_direnv(&self) -> Result<String, OperationalError>;
 }
 
 pub trait RebootIndicator {

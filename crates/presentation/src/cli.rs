@@ -6,7 +6,7 @@ pub const USAGE: &str = "governance — driver, firmware and update governance f
 
 USAGE:
     governance analyze [--output FILE | --directory DIR] [--notify]
-    governance update [--apply] [--firmware] [--no-nvidia]
+    governance update [--apply] [--firmware] [--no-nvidia] [--no-workstation]
     governance guard        PreToolUse hook (reads the Claude Code JSON event on stdin)
     governance audit        PostToolUse hook (reads the Claude Code JSON event on stdin)
     governance schedule install|remove
@@ -80,6 +80,7 @@ fn parse_update(args: &[String]) -> Result<UpdateOptions, String> {
         "--apply" => Ok(UpdateOptions { apply: true, ..options }),
         "--firmware" => Ok(UpdateOptions { flash_firmware: true, ..options }),
         "--no-nvidia" => Ok(UpdateOptions { include_nvidia: false, ..options }),
+        "--no-workstation" => Ok(UpdateOptions { include_workstation: false, ..options }),
         other => Err(format!("unknown option for update: {other}")),
     })
 }
@@ -119,8 +120,13 @@ mod tests {
     #[test]
     fn parses_update_flags() {
         assert_eq!(
-            parse(&args("update --apply --firmware --no-nvidia")),
-            Ok(Command::Update(UpdateOptions { apply: true, flash_firmware: true, include_nvidia: false }))
+            parse(&args("update --apply --firmware --no-nvidia --no-workstation")),
+            Ok(Command::Update(UpdateOptions {
+                apply: true,
+                flash_firmware: true,
+                include_nvidia: false,
+                include_workstation: false
+            }))
         );
     }
 

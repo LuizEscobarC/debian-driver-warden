@@ -29,7 +29,7 @@ cargo test --workspace
 |---|---|
 | `governance analyze [--output FILE \| --directory DIR] [--notify]` | Read-only self-analysis. Markdown report plus **what was fixed, what is still pending and what is new** since the previous analysis; exit code 0 up to date, 1 warnings, 2 failures |
 | `governance update` | Simulation: shows the plan, upgradable packages, NVIDIA driver state and firmware |
-| `governance update --apply [--firmware] [--no-nvidia]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
+| `governance update --apply [--firmware] [--no-nvidia] [--no-workstation]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
 | `governance guard` | Claude Code PreToolUse hook: blocks dangerous Bash commands (exit 2) |
 | `governance audit` | Claude Code PostToolUse hook: appends each Bash command to `.claude/logs/audit.jsonl` |
 | `governance schedule install\|remove` | Weekly analysis via a systemd user timer, with a desktop notification on issues |
@@ -51,6 +51,7 @@ With Claude Code, open the repository and use the skills `/analyze` and `/update
 | Storage | NVMe model/firmware/temperature, SMART availability, root usage |
 | Boot | Secure Boot, MOK key enrollment, DKMS modules, kernel headers |
 | Packages | non-free-firmware, pending upgrades, apt cache age, firmware packages, old kernels, LVFS firmware |
+| Workstation | packages from `config/workstation.json`, Docker engine/plugins/group/service, user tools (nvm, Node, uv, cargo), direnv shell hook, `~/.ssh` permissions, git identity and `includeIf` targets |
 | Logs | kernel taint (no root needed), oops/lockups/NVIDIA Xid in current and previous boot, unclean shutdown, firmware load failures, kernel errors, failed systemd units |
 
 Known-harmless kernel messages (`iwl-debug-yoyo.bin`, Logitech HID++ `0x08`) are filtered out.
@@ -74,16 +75,35 @@ Compared with the analysis of 2026-12-01 14:40:
 **What was fixed on this machine**. Fixes that need a reboot (a new driver, an enrolled MOK key) show up as fixed
 in the first `governance analyze` after rebooting. The same section is added to the Markdown report.
 
+## Development workstation
+
+`config/workstation.json` declares what a general-purpose Debian development machine should have. Edit it to
+match yours: nothing in it is specific to one project.
+
+| Key | Meaning |
+|---|---|
+| `packages` | apt packages that must be installed (`update --apply` installs the missing ones) |
+| `docker` | Docker packages and the group the user must belong to (checked, not installed) |
+| `repositories` | third-party apt repositories, each with the packages it provides and a **pinned key fingerprint**; added only when one of its packages is missing, aborted when the downloaded key does not match |
+| `user_tools` | tools installed in the user's home (nvm, Node, uv, cargo): checked by path or command, with an install hint. They are never installed automatically, because their installers are remote scripts |
+
+Besides installing packages, `update --apply` fixes `~/.ssh` permissions (700 on the directory, 600 on private
+files, no group/other write on public ones) and appends the `direnv` hook to `~/.bashrc` or `~/.zshrc` (with a
+timestamped backup) so `.envrc` files load. When elevated through `pkexec`/`sudo`, these checks and fixes target
+the invoking user's home, not root's, and files written there are handed back to that user.
+
 ## What `update --apply` does
 
-1. Adds `contrib non-free` to the Debian repositories (with a timestamped backup of `sources.list`).
-2. `apt-get update` and `apt-get full-upgrade`.
+1. Adds `contrib non-free` to the Debian repositories (with a timestamped backup of `sources.list`) and the
+   third-party repositories needed by missing workstation packages (key fingerprint verified).
+2. `apt-get update` and `apt-get full-upgrade`, then installs the missing workstation packages.
 3. With an NVIDIA GPU: installs `nvidia-driver`, `nvidia-kernel-dkms`, kernel headers and firmware, then rebuilds DKMS.
-4. With Secure Boot and an unenrolled DKMS key: queues the key in MOK with a random one-time password and
+4. Fixes insecure `~/.ssh` permissions and hooks `direnv` into the login shell.
+5. With Secure Boot and an unenrolled DKMS key: queues the key in MOK with a random one-time password and
    disables the MokManager timeout so the blue screen waits for the user.
-5. Refreshes LVFS metadata; with `--firmware` and AC power, flashes firmware.
-6. Diagnoses the machine again and prints what was fixed, what is still pending and what is new.
-7. Reports whether a reboot is needed and prints the MOK instructions.
+6. Refreshes LVFS metadata; with `--firmware` and AC power, flashes firmware.
+7. Diagnoses the machine again and prints what was fixed, what is still pending and what is new.
+8. Reports whether a reboot is needed and prints the MOK instructions.
 
 The log goes to `/var/log/debian-driver-warden/` (mode 0600, it may contain the one-time MOK password).
 

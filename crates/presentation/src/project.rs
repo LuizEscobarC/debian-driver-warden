@@ -29,3 +29,7 @@ pub fn audit_log() -> PathBuf {
 pub fn latest_snapshot() -> PathBuf {
     reports().join("latest-snapshot.json")
 }
+
+pub fn workstation_manifest() -> PathBuf {
+    root().join("config/workstation.json")
+}

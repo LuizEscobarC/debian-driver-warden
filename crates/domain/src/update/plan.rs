@@ -1,15 +1,17 @@
 use super::Step;
+use crate::workstation::Repository;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UpdateOptions {
     pub apply: bool,
     pub flash_firmware: bool,
     pub include_nvidia: bool,
+    pub include_workstation: bool,
 }
 
 impl Default for UpdateOptions {
     fn default() -> Self {
-        Self { apply: false, flash_firmware: false, include_nvidia: true }
+        Self { apply: false, flash_firmware: false, include_nvidia: true, include_workstation: true }
     }
 }
 
@@ -21,6 +23,10 @@ pub struct UpdateContext {
     pub repositories_lack_non_free: bool,
     pub secure_boot_enabled: bool,
     pub on_ac: bool,
+    pub missing_workstation_packages: Vec<String>,
+    pub repositories_to_add: Vec<Repository>,
+    pub insecure_ssh_entries: usize,
+    pub direnv_needs_hook: bool,
 }
 
 impl UpdateContext {
@@ -46,12 +52,25 @@ impl UpdatePlan {
         if context.repositories_lack_non_free {
             steps.push(Step::EnableNonFreeComponents);
         }
+        let workstation = options.include_workstation;
+        if workstation && !context.repositories_to_add.is_empty() {
+            steps.push(Step::AddThirdPartyRepositories);
+        }
         steps.extend([Step::RefreshIndexes, Step::UpgradePackages]);
+        if workstation && !context.missing_workstation_packages.is_empty() {
+            steps.push(Step::InstallWorkstationPackages);
+        }
         if options.include_nvidia && context.nvidia_gpu_present {
             steps.extend([Step::InstallNvidiaDriver, Step::RebuildModules]);
         }
         if context.secure_boot_enabled {
             steps.push(Step::EnrollDkmsKey);
+        }
+        if workstation && context.insecure_ssh_entries > 0 {
+            steps.push(Step::FixSshPermissions);
+        }
+        if workstation && context.direnv_needs_hook {
+            steps.push(Step::HookDirenv);
         }
         steps.push(Step::RefreshFirmwareMetadata);
         steps.push(match (options.flash_firmware, context.on_ac) {
@@ -123,12 +142,16 @@ mod tests {
             repositories_lack_non_free: false,
             secure_boot_enabled: true,
             on_ac: false,
+            missing_workstation_packages: vec![],
+            repositories_to_add: vec![],
+            insecure_ssh_entries: 0,
+            direnv_needs_hook: false,
         }
     }
 
     #[test]
     fn firmware_is_never_flashed_on_battery() {
-        let options = UpdateOptions { apply: true, flash_firmware: true, include_nvidia: true };
+        let options = UpdateOptions { apply: true, flash_firmware: true, ..UpdateOptions::default() };
         let plan = UpdatePlan::build(&context(), &options);
         assert!(plan.steps().contains(&Step::SkipFlashingOnBattery));
         assert!(!plan.steps().contains(&Step::FlashFirmware));
@@ -145,6 +168,44 @@ mod tests {
         let context = UpdateContext { repositories_lack_non_free: true, ..context() };
         let plan = UpdatePlan::build(&context, &UpdateOptions::default());
         assert_eq!(&plan.steps()[..2], &[Step::EnableNonFreeComponents, Step::RefreshIndexes]);
+    }
+
+    fn workstation_context() -> UpdateContext {
+        UpdateContext {
+            missing_workstation_packages: vec!["direnv".into(), "postgresql-client-18".into()],
+            repositories_to_add: vec![Repository {
+                name: "pgdg".into(),
+                provides: vec!["postgresql-client-18".into()],
+                list_file: String::new(),
+                source_line: String::new(),
+                key_url: String::new(),
+                keyring: String::new(),
+                fingerprint: String::new(),
+            }],
+            insecure_ssh_entries: 1,
+            direnv_needs_hook: true,
+            ..context()
+        }
+    }
+
+    #[test]
+    fn workstation_steps_are_ordered_around_apt() {
+        let plan = UpdatePlan::build(&workstation_context(), &UpdateOptions::default());
+        let position = |step| plan.steps().iter().position(|s| *s == step).expect("step present");
+        assert!(position(Step::AddThirdPartyRepositories) < position(Step::RefreshIndexes));
+        assert!(position(Step::UpgradePackages) < position(Step::InstallWorkstationPackages));
+        assert!(plan.steps().contains(&Step::FixSshPermissions));
+        assert!(plan.steps().contains(&Step::HookDirenv));
+    }
+
+    #[test]
+    fn workstation_can_be_skipped() {
+        let options = UpdateOptions { include_workstation: false, ..UpdateOptions::default() };
+        let plan = UpdatePlan::build(&workstation_context(), &options);
+        assert!(!plan.steps().iter().any(|s| matches!(
+            s,
+            Step::AddThirdPartyRepositories | Step::InstallWorkstationPackages | Step::FixSshPermissions | Step::HookDirenv
+        )));
     }
 
     #[test]

@@ -5,13 +5,15 @@ use domain::update::{Step, UpdateContext, UpdateOptions, UpdateOutcome, UpdatePl
 
 use crate::OperationalError;
 use crate::ports::{
-    DebianRepositories, DkmsModules, FirmwareUpdater, MokEnroller, PackageManager, ProgressLog, RebootIndicator,
-    UpdateInspector,
+    DebianRepositories, DkmsModules, FirmwareUpdater, HomeMaintenance, MokEnroller, PackageManager, ProgressLog,
+    RebootIndicator, RepositoryRegistrar, UpdateInspector,
 };
 
 pub struct UpdatePorts {
     pub inspector: Box<dyn UpdateInspector>,
     pub repositories: Box<dyn DebianRepositories>,
+    pub third_party: Box<dyn RepositoryRegistrar>,
+    pub home: Box<dyn HomeMaintenance>,
     pub packages: Box<dyn PackageManager>,
     pub modules: Box<dyn DkmsModules>,
     pub mok: Box<dyn MokEnroller>,
@@ -56,9 +58,10 @@ impl UpdateSystem {
     pub fn apply(&self, options: &UpdateOptions) -> Result<UpdateOutcome, OperationalError> {
         let context = self.ports.inspector.context()?;
         let mut outcome = UpdateOutcome::default();
+        let mut unavailable = Vec::new();
         for step in UpdatePlan::build(&context, options).steps() {
             self.ports.log.step(step.description());
-            self.run(*step, &context, &mut outcome)?;
+            self.run(*step, &context, &mut outcome, &mut unavailable)?;
         }
         if self.ports.reboot.reboot_pending() {
             outcome.require_reboot();
@@ -66,10 +69,55 @@ impl UpdateSystem {
         Ok(outcome)
     }
 
-    fn run(&self, step: Step, context: &UpdateContext, outcome: &mut UpdateOutcome) -> Result<(), OperationalError> {
+    fn add_repositories(&self, context: &UpdateContext, unavailable: &mut Vec<String>) {
+        for repository in &context.repositories_to_add {
+            match self.ports.third_party.register(repository) {
+                Ok(message) => self.ports.log.note(&message),
+                Err(error) => {
+                    self.ports.log.alert(&format!("{} skipped: {error}", repository.name));
+                    unavailable.extend(repository.provides.iter().cloned());
+                }
+            }
+        }
+    }
+
+    fn install_workstation_packages(&self, context: &UpdateContext, unavailable: &[String]) -> Result<(), OperationalError> {
+        let installable: Vec<String> = context
+            .missing_workstation_packages
+            .iter()
+            .filter(|package| !unavailable.contains(package))
+            .cloned()
+            .collect();
+        unavailable
+            .iter()
+            .filter(|package| context.missing_workstation_packages.contains(package))
+            .for_each(|package| self.ports.log.alert(&format!("{package} not installed: its repository was skipped")));
+        if installable.is_empty() {
+            return Ok(());
+        }
+        self.ports.packages.install(&installable)
+    }
+
+    fn run(
+        &self,
+        step: Step,
+        context: &UpdateContext,
+        outcome: &mut UpdateOutcome,
+        unavailable: &mut Vec<String>,
+    ) -> Result<(), OperationalError> {
         let log = &self.ports.log;
         match step {
             Step::EnableNonFreeComponents => log.note(&self.ports.repositories.enable_non_free_components()?),
+            Step::AddThirdPartyRepositories => self.add_repositories(context, unavailable),
+            Step::InstallWorkstationPackages => self.install_workstation_packages(context, unavailable)?,
+            Step::FixSshPermissions => match self.ports.home.secure_ssh() {
+                Ok(fixed) => fixed.iter().for_each(|line| log.note(line)),
+                Err(error) => log.alert(&format!("Could not fix ~/.ssh permissions: {error}")),
+            },
+            Step::HookDirenv => match self.ports.home.hook_direnv() {
+                Ok(message) => log.note(&message),
+                Err(error) => log.alert(&format!("Could not hook direnv: {error}")),
+            },
             Step::RefreshIndexes => self.ports.packages.refresh_indexes()?,
             Step::UpgradePackages => self.ports.packages.upgrade_all()?,
             Step::InstallNvidiaDriver => self.ports.packages.install(&context.nvidia_driver_packages())?,

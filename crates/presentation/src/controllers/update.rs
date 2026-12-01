@@ -29,6 +29,17 @@ fn print_simulation(simulation: &Simulation, log: &dyn ProgressLog) {
             "nvidia-driver would be installed"
         });
     }
+    let context = &simulation.context;
+    if !context.missing_workstation_packages.is_empty() || !context.repositories_to_add.is_empty() {
+        log.step("Development workstation");
+        context
+            .repositories_to_add
+            .iter()
+            .for_each(|r| log.note(&format!("repository {} would be added (key {})", r.name, r.fingerprint)));
+        if !context.missing_workstation_packages.is_empty() {
+            log.note(&format!("would install: {}", context.missing_workstation_packages.join(" ")));
+        }
+    }
     log.step("Firmware (fwupd)");
     simulation.pending_firmware.iter().for_each(|line| log.note(line));
 }

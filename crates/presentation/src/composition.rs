@@ -21,6 +21,7 @@ use infrastructure::update::{
     AptPackageManager, DebianUpdateInspector, DkmsCli, FwupdUpdater, MokutilEnroller, RebootRequiredFile,
     SourcesListRepositories,
 };
+use infrastructure::workstation::{FingerprintedRepositoryRegistrar, HomeFixer, TargetUser, WorkstationSource};
 
 use crate::project;
 
@@ -46,6 +47,7 @@ pub fn analyze_system() -> AnalyzeSystem {
             inspection(MokDkmsSource::default()),
             inspection(AptSource::default()),
             inspection(FwupdSource::default()),
+            inspection(WorkstationSource::new(project::workstation_manifest())),
             inspection(JournalSource::default()),
         ],
         Box::new(LocalClock),
@@ -66,8 +68,10 @@ pub fn remediate_system(log: Rc<dyn ProgressLog>) -> RemediateSystem {
 
 pub fn update_system(log: Rc<dyn ProgressLog>) -> UpdateSystem {
     UpdateSystem::new(UpdatePorts {
-        inspector: Box::new(DebianUpdateInspector::default()),
+        inspector: Box::new(DebianUpdateInspector::new(project::workstation_manifest())),
         repositories: Box::new(SourcesListRepositories),
+        third_party: Box::new(FingerprintedRepositoryRegistrar::default()),
+        home: Box::new(HomeFixer::new(TargetUser::resolve())),
         packages: Box::new(AptPackageManager::new(Rc::clone(&log))),
         modules: Box::new(DkmsCli::default()),
         mok: Box::new(MokutilEnroller::default()),

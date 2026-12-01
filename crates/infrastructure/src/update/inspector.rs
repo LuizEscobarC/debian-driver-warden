@@ -1,19 +1,41 @@
 use application::OperationalError;
 use application::ports::UpdateInspector;
+use std::path::{Path, PathBuf};
+
 use domain::update::UpdateContext;
+use domain::workstation::{Repository, Workstation};
 
 use crate::diagnostics::NvidiaSource;
 use crate::files;
 use crate::process::Process;
+use crate::workstation::{TargetUser, WorkstationSource};
 
 const SOURCES_LIST: &str = "/etc/apt/sources.list";
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct DebianUpdateInspector {
     process: Process,
+    workstation: WorkstationSource,
 }
 
 impl DebianUpdateInspector {
+    pub fn new(manifest: PathBuf) -> Self {
+        Self { process: Process, workstation: WorkstationSource::new(manifest) }
+    }
+
+    fn workstation(&self) -> Option<Workstation> {
+        TargetUser::resolve().map(|user| self.workstation.collect_for(&user))
+    }
+
+    fn repositories_to_add(&self, missing: &[String]) -> Vec<Repository> {
+        let profile = self.workstation.profile();
+        profile
+            .repositories_for(missing)
+            .filter(|repository| !Path::new(&repository.list_file).exists())
+            .cloned()
+            .collect()
+    }
+
     pub fn lacks_non_free(sources: &str) -> bool {
         sources
             .lines()
@@ -31,7 +53,13 @@ impl UpdateInspector for DebianUpdateInspector {
     fn context(&self) -> Result<UpdateContext, OperationalError> {
         let kernel = files::read("/proc/sys/kernel/osrelease")
             .ok_or_else(|| OperationalError::new("could not read the kernel release"))?;
+        let workstation = self.workstation();
+        let missing = workstation.as_ref().map(|w| w.missing_packages.clone()).unwrap_or_default();
         Ok(UpdateContext {
+            repositories_to_add: self.repositories_to_add(&missing),
+            insecure_ssh_entries: workstation.as_ref().map_or(0, |w| w.insecure_ssh_entries().count()),
+            direnv_needs_hook: workstation.as_ref().is_some_and(|w| w.direnv.needs_hook()),
+            missing_workstation_packages: missing,
             kernel,
             nvidia_gpu_present: NvidiaSource::default().has_gpu(),
             nvidia_driver_installed: self.process.succeeds("dpkg", &["-s", "nvidia-driver"]),

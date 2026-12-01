@@ -15,6 +15,6 @@ pub use notification::Notifier;
 pub use policy::PolicyContextSource;
 pub use scheduling::AnalysisScheduler;
 pub use update::{
-    DebianRepositories, DkmsModules, FirmwareUpdater, MokEnroller, PackageManager, ProgressLog, RebootIndicator,
-    UpdateInspector,
+    DebianRepositories, DkmsModules, FirmwareUpdater, HomeMaintenance, MokEnroller, PackageManager, ProgressLog,
+    RebootIndicator, RepositoryRegistrar, UpdateInspector,
 };

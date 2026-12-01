@@ -9,3 +9,4 @@ pub mod privileges;
 mod process;
 pub mod scheduling;
 pub mod update;
+pub mod workstation;

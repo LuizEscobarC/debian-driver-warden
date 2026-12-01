@@ -1,0 +1,63 @@
+{
+  "packages": [
+    "git",
+    "curl",
+    "jq",
+    "tmux",
+    "rsync",
+    "just",
+    "direnv",
+    "htop",
+    "zip",
+    "unzip",
+    "pipx",
+    "python3-venv",
+    "postgresql-client-18"
+  ],
+  "docker": {
+    "packages": [
+      "docker-ce",
+      "docker-ce-cli",
+      "containerd.io",
+      "docker-compose-plugin",
+      "docker-buildx-plugin"
+    ],
+    "group": "docker"
+  },
+  "repositories": [
+    {
+      "name": "pgdg",
+      "provides": ["postgresql-client-18"],
+      "list_file": "/etc/apt/sources.list.d/pgdg.list",
+      "source_line": "deb [signed-by=/usr/share/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main",
+      "key_url": "https://www.postgresql.org/media/keys/ACCC4CF8.asc",
+      "keyring": "/usr/share/keyrings/postgresql.gpg",
+      "fingerprint": "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8"
+    }
+  ],
+  "user_tools": [
+    {
+      "name": "nvm",
+      "paths": ["~/.nvm/nvm.sh"],
+      "hint": "install nvm from https://github.com/nvm-sh/nvm after reviewing its install script"
+    },
+    {
+      "name": "node",
+      "paths": ["~/.nvm/versions/node"],
+      "command": "node",
+      "hint": "nvm install 24"
+    },
+    {
+      "name": "uv",
+      "paths": ["~/.local/bin/uv", "~/.cargo/bin/uv"],
+      "command": "uv",
+      "hint": "pipx install uv"
+    },
+    {
+      "name": "cargo",
+      "paths": ["~/.cargo/bin/cargo", "/usr/bin/cargo"],
+      "command": "cargo",
+      "hint": "sudo apt install rustup && rustup default stable"
+    }
+  ]
+}

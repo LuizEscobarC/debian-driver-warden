@@ -29,6 +29,7 @@ command), so rebuild before doing anything risky.
 |---|---|
 | analyze, check, audit, "what is wrong" | skill `/analyze` (read only) |
 | update drivers/system/firmware | skill `/update` (simulate → confirm → apply → reboot → `/analyze`) |
+| install/check dev tools (docker, direnv, postgres client...) | `/analyze`, then `/update`; edit `config/workstation.json` for new tools |
 | machine froze / crashed | `/analyze` with journal access, then `docs/history/2026-12-01-nvidia-modeset-freeze.md` |
 
 Every `analyze` and `update --apply` ends by telling the user **what was fixed, what is still pending and what
@@ -59,6 +60,8 @@ is new** on the machine (comparison with `reports/latest-snapshot.json`). Always
     (with `--force-with-lease` pinned to the expected remote commit).
 14. **Never overwrite `.claude/settings.json`**: it is shared with the ai-first harness. Change it only through
     `config/settings-migration.jq` (incremental, idempotent), and only the user applies it (organization hook).
+15. Home tools (nvm, uv, rustup) are only **checked**: their installers are remote scripts, which rule 8 and the
+    guard forbid. The report prints the install hint; the user installs them.
 
 `governance guard` (PreToolUse) blocks dangerous commands and `governance audit` (PostToolUse) appends every
 Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.json`.
@@ -67,7 +70,7 @@ Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.
 
 - Clean Architecture with horizontal slices: `domain` ← `application` ← `infrastructure` ← `presentation`.
   Cargo enforces the dependency rule; never add an inner → outer dependency. See `docs/architecture.md`.
-- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`.
+- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`, `workstation`.
 - Business rules live in the domain and are unit tested there. Infrastructure only collects facts.
 - No comments in code: names carry the intent. Small functions, SOLID, OO where it fits, functional otherwise.
 - New check = new fact type implementing `Assessable` + new `Source` adapter + one line in

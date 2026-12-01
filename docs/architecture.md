@@ -30,6 +30,7 @@ flowchart LR
 | `policy` | `Policy` with `Rule`s (`PatternRule`, `LegacyDriverRule`) producing a `Verdict` |
 | `audit` | `ToolEvent`, `AuditEntry` |
 | `scheduling` | `Schedule` (weekly calendar, delay after boot) |
+| `workstation` | `WorkstationProfile` (declared packages, Docker, repositories, user tools), `Workstation` fact, `SshEntry` permission policy, `DirenvSetup`/`Shell`, `GitIdentity`, `Repository` with a pinned fingerprint |
 
 Every rule learned on this machine lives in the domain and has unit tests: kernel vs driver compatibility,
 modeset with the legacy driver, crash detection in the journal, harmless kernel messages, battery health,
@@ -77,6 +78,7 @@ user so unprivileged analyses keep updating it.
   `presentation/src/composition.rs`.
 - **New guard rule:** add a `PatternRule` or `LegacyDriverRule` to `domain/src/policy/rules.rs` and add the
   command to the block/allow tests in `domain/src/policy/engine.rs`.
+- **New workstation package or tool:** edit `config/workstation.json`; no code change.
 - **New update step:** add a `Step` variant, place it in `UpdatePlan::build`, and handle it in
   `UpdateSystem::run` through a port.
 

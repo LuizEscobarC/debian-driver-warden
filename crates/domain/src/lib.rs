@@ -4,3 +4,4 @@ pub mod policy;
 pub mod scheduling;
 pub mod shared;
 pub mod update;
+pub mod workstation;
