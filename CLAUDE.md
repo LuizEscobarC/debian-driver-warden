@@ -31,12 +31,25 @@ máquina. Responda sempre em **português**.
 7. Relatórios e históricos **sem números de série**, e-mails ou hostname. `relatorios/` não vai
    para o git.
 8. Use só repositórios oficiais do Debian para drivers. Nada de `.run` da NVIDIA, PPAs ou `curl | sh`.
+9. **Não instale kernel do `trixie-backports`** enquanto o driver NVIDIA for < 580: kernel 6.16+ não
+   compila o driver 550. O `guarda.sh` bloqueia isso.
+10. Ajustes de módulo (`PreserveVideoMemoryAllocations`, `EnableGpuFirmware`, `nvidia-powerd`) **só com
+    sintoma**. Os itens ℹ️ do relatório não são problemas. Consulte `docs/comunidade-rtx3050-debian13.md`.
 
 Os hooks em `.claude/hooks/` bloqueiam os comandos perigosos (`guarda.sh`) e registram todo comando
 Bash em `.claude/logs/auditoria.jsonl` (`auditoria.sh`).
 
 ## Problemas conhecidos (lições aprendidas)
 
+Os problemas relatados pela comunidade para esta GPU no Debian 13, com fontes, estão em
+`docs/comunidade-rtx3050-debian13.md`. Leia esse arquivo antes de diagnosticar vídeo, HDMI,
+suspensão ou desempenho da GPU.
+
+- **HDMI não reconhecido:** a porta HDMI do G15 sai da NVIDIA. No X11, rode
+  `xrandr --setprovideroutputsource NVIDIA-G0 modesetting && xrandr --auto`. Para valer em todo login, copie
+  `config/nvidia-hdmi.desktop` para `~/.config/autostart/`. A `/analisar` detecta monitor no cabo sem imagem.
+- **O usuário não lê os logs do kernel** (não está no grupo `adm`): o `journalctl -k` volta vazio, e isso
+  parecia "sem erros". A `/analisar` agora avisa. A correção é `sudo usermod -aG adm $USER` e novo login.
 - **Driver NVIDIA não carrega após instalar, e `mokutil --test-key` diz "not enrolled":** a tela azul
   do MokManager passou sozinha (timeout de cerca de 10 s) ou foi escolhido "Continue boot". A pendência
   é consumida mesmo assim. Solução: importar a chave de novo e rodar `mokutil --timeout -1`, para a

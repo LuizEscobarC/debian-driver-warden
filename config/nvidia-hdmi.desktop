@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=NVIDIA HDMI output
+Exec=sh -c "sleep 2; xrandr --setprovideroutputsource NVIDIA-G0 modesetting && xrandr --auto"
+X-GNOME-Autostart-enabled=true
+NoDisplay=true

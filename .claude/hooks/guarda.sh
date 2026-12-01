@@ -35,6 +35,17 @@ grep -qE 'fwupdmgr[[:space:]]+(install|update|upgrade|downgrade|reinstall|switch
 grep -qE 'apt(-get)?[[:space:]]+(-y[[:space:]]+)?(purge|remove)[^;&|]*(linux-image|grub|shim|systemd|nvidia-kernel)' <<<"$CMD" \
   && bloquear "remoção de kernel/bootloader/driver"
 
+# Kernel do backports: 6.16+ quebra o driver NVIDIA 550 (DKMS não compila). Ver docs/comunidade-rtx3050-debian13.md
+if grep -qE '(trixie-backports|bpo)' <<<"$CMD" && grep -qE 'linux-(image|headers)' <<<"$CMD"; then
+  NV=$(dpkg-query -W -f='${Version}' nvidia-kernel-dkms 2>/dev/null || true)
+  if [[ -n "$NV" && "${NV%%.*}" -lt 580 ]]; then
+    bloquear "kernel do backports com driver NVIDIA ${NV%%.*} instalado (kernel 6.16+ exige driver 580+)"
+  fi
+fi
+
+# Instalador .run da NVIDIA conflita com os pacotes Debian
+grep -qE 'NVIDIA-Linux-.*\.run' <<<"$CMD" && bloquear "instalador .run da NVIDIA (use os pacotes do Debian)"
+
 # Repositórios de fora do Debian sem revisão
 grep -qE '(add-apt-repository|curl[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba)?sh)' <<<"$CMD" \
   && bloquear "repositório externo ou script remoto executado sem revisão"
