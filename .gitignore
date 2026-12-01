@@ -4,3 +4,5 @@ relatorios/
 *.log
 *.key
 *.priv
+/target/
+/reports/

@@ -1,0 +1,42 @@
+use domain::update::{KeyEnrollment, UpdateContext};
+
+use crate::OperationalError;
+
+pub trait UpdateInspector {
+    fn context(&self) -> Result<UpdateContext, OperationalError>;
+    fn upgradable_packages(&self) -> Vec<String>;
+}
+
+pub trait DebianRepositories {
+    fn enable_non_free_components(&self) -> Result<String, OperationalError>;
+}
+
+pub trait PackageManager {
+    fn refresh_indexes(&self) -> Result<(), OperationalError>;
+    fn upgrade_all(&self) -> Result<(), OperationalError>;
+    fn install(&self, packages: &[String]) -> Result<(), OperationalError>;
+}
+
+pub trait DkmsModules {
+    fn rebuild(&self) -> Result<Vec<String>, OperationalError>;
+}
+
+pub trait MokEnroller {
+    fn enroll_dkms_key(&self) -> Result<KeyEnrollment, OperationalError>;
+}
+
+pub trait FirmwareUpdater {
+    fn refresh_metadata(&self) -> Result<(), OperationalError>;
+    fn flash(&self) -> Result<(), OperationalError>;
+    fn pending(&self) -> Vec<String>;
+}
+
+pub trait RebootIndicator {
+    fn reboot_pending(&self) -> bool;
+}
+
+pub trait ProgressLog {
+    fn step(&self, text: &str);
+    fn note(&self, text: &str);
+    fn alert(&self, text: &str);
+}

@@ -1,0 +1,138 @@
+use std::path::PathBuf;
+
+use domain::update::UpdateOptions;
+
+pub const USAGE: &str = "governance — driver, firmware and update governance for Debian 13
+
+USAGE:
+    governance analyze [--output FILE | --directory DIR] [--notify]
+    governance update [--apply] [--firmware] [--no-nvidia]
+    governance guard        PreToolUse hook (reads the Claude Code JSON event on stdin)
+    governance audit        PostToolUse hook (reads the Claude Code JSON event on stdin)
+    governance schedule install|remove
+    governance help
+
+EXIT CODES (analyze):
+    0 up to date · 1 warnings · 2 failures";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReportTarget {
+    Console,
+    File(PathBuf),
+    Directory(PathBuf),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnalyzeOptions {
+    pub target: ReportTarget,
+    pub notify: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScheduleAction {
+    Install,
+    Remove,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    Analyze(AnalyzeOptions),
+    Update(UpdateOptions),
+    Guard,
+    Audit,
+    Schedule(ScheduleAction),
+    Help,
+}
+
+pub fn parse(args: &[String]) -> Result<Command, String> {
+    let (command, rest) = args.split_first().map_or(("help", &[][..]), |(c, r)| (c.as_str(), r));
+    match command {
+        "analyze" => parse_analyze(rest).map(Command::Analyze),
+        "update" => parse_update(rest).map(Command::Update),
+        "guard" => Ok(Command::Guard),
+        "audit" => Ok(Command::Audit),
+        "schedule" => parse_schedule(rest).map(Command::Schedule),
+        "help" | "-h" | "--help" => Ok(Command::Help),
+        other => Err(format!("unknown command: {other}")),
+    }
+}
+
+fn parse_analyze(args: &[String]) -> Result<AnalyzeOptions, String> {
+    let mut options = AnalyzeOptions { target: ReportTarget::Console, notify: false };
+    let mut iterator = args.iter();
+    while let Some(argument) = iterator.next() {
+        match argument.as_str() {
+            "-o" | "--output" => options.target = ReportTarget::File(value(&mut iterator, argument)?),
+            "-d" | "--directory" => options.target = ReportTarget::Directory(value(&mut iterator, argument)?),
+            "--notify" => options.notify = true,
+            other => return Err(format!("unknown option for analyze: {other}")),
+        }
+    }
+    Ok(options)
+}
+
+fn value<'a>(iterator: &mut impl Iterator<Item = &'a String>, flag: &str) -> Result<PathBuf, String> {
+    iterator.next().map(PathBuf::from).ok_or_else(|| format!("{flag} requires a path"))
+}
+
+fn parse_update(args: &[String]) -> Result<UpdateOptions, String> {
+    args.iter().try_fold(UpdateOptions::default(), |options, argument| match argument.as_str() {
+        "--apply" => Ok(UpdateOptions { apply: true, ..options }),
+        "--firmware" => Ok(UpdateOptions { flash_firmware: true, ..options }),
+        "--no-nvidia" => Ok(UpdateOptions { include_nvidia: false, ..options }),
+        other => Err(format!("unknown option for update: {other}")),
+    })
+}
+
+fn parse_schedule(args: &[String]) -> Result<ScheduleAction, String> {
+    match args.first().map(String::as_str) {
+        Some("install") => Ok(ScheduleAction::Install),
+        Some("remove") => Ok(ScheduleAction::Remove),
+        _ => Err("schedule requires install or remove".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn parses_analyze_with_directory_and_notification() {
+        assert_eq!(
+            parse(&args("analyze --directory reports --notify")),
+            Ok(Command::Analyze(AnalyzeOptions {
+                target: ReportTarget::Directory(PathBuf::from("reports")),
+                notify: true
+            }))
+        );
+    }
+
+    #[test]
+    fn update_defaults_to_simulation() {
+        assert_eq!(parse(&args("update")), Ok(Command::Update(UpdateOptions::default())));
+    }
+
+    #[test]
+    fn parses_update_flags() {
+        assert_eq!(
+            parse(&args("update --apply --firmware --no-nvidia")),
+            Ok(Command::Update(UpdateOptions { apply: true, flash_firmware: true, include_nvidia: false }))
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_options() {
+        assert!(parse(&args("update --force")).is_err());
+        assert!(parse(&args("schedule")).is_err());
+        assert!(parse(&args("analyze -o")).is_err());
+    }
+
+    #[test]
+    fn no_arguments_shows_help() {
+        assert_eq!(parse(&[]), Ok(Command::Help));
+    }
+}

@@ -1,0 +1,110 @@
+use std::fmt;
+use std::rc::Rc;
+
+use domain::update::{Step, UpdateContext, UpdateOptions, UpdateOutcome, UpdatePlan};
+
+use crate::OperationalError;
+use crate::ports::{
+    DebianRepositories, DkmsModules, FirmwareUpdater, MokEnroller, PackageManager, ProgressLog, RebootIndicator,
+    UpdateInspector,
+};
+
+pub struct UpdatePorts {
+    pub inspector: Box<dyn UpdateInspector>,
+    pub repositories: Box<dyn DebianRepositories>,
+    pub packages: Box<dyn PackageManager>,
+    pub modules: Box<dyn DkmsModules>,
+    pub mok: Box<dyn MokEnroller>,
+    pub firmware: Box<dyn FirmwareUpdater>,
+    pub reboot: Box<dyn RebootIndicator>,
+    pub log: Rc<dyn ProgressLog>,
+}
+
+impl fmt::Debug for UpdatePorts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("UpdatePorts")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Simulation {
+    pub plan: UpdatePlan,
+    pub upgradable: Vec<String>,
+    pub context: UpdateContext,
+    pub pending_firmware: Vec<String>,
+}
+
+pub struct UpdateSystem {
+    ports: UpdatePorts,
+}
+
+impl UpdateSystem {
+    pub fn new(ports: UpdatePorts) -> Self {
+        Self { ports }
+    }
+
+    pub fn simulate(&self, options: &UpdateOptions) -> Result<Simulation, OperationalError> {
+        let context = self.ports.inspector.context()?;
+        Ok(Simulation {
+            plan: UpdatePlan::build(&context, options),
+            upgradable: self.ports.inspector.upgradable_packages(),
+            pending_firmware: self.ports.firmware.pending(),
+            context,
+        })
+    }
+
+    pub fn apply(&self, options: &UpdateOptions) -> Result<UpdateOutcome, OperationalError> {
+        let context = self.ports.inspector.context()?;
+        let mut outcome = UpdateOutcome::default();
+        for step in UpdatePlan::build(&context, options).steps() {
+            self.ports.log.step(step.description());
+            self.run(*step, &context, &mut outcome)?;
+        }
+        if self.ports.reboot.reboot_pending() {
+            outcome.require_reboot();
+        }
+        Ok(outcome)
+    }
+
+    fn run(&self, step: Step, context: &UpdateContext, outcome: &mut UpdateOutcome) -> Result<(), OperationalError> {
+        let log = &self.ports.log;
+        match step {
+            Step::EnableNonFreeComponents => log.note(&self.ports.repositories.enable_non_free_components()?),
+            Step::RefreshIndexes => self.ports.packages.refresh_indexes()?,
+            Step::UpgradePackages => self.ports.packages.upgrade_all()?,
+            Step::InstallNvidiaDriver => self.ports.packages.install(&context.nvidia_driver_packages())?,
+            Step::RebuildModules => match self.ports.modules.rebuild() {
+                Ok(modules) => modules.iter().for_each(|m| log.note(m)),
+                Err(error) => log.alert(&format!("DKMS returned an error: {error}")),
+            },
+            Step::EnrollDkmsKey => {
+                let enrollment = self.ports.mok.enroll_dkms_key()?;
+                log.note(enrollment.describe());
+                outcome.record_enrollment(enrollment);
+            }
+            Step::RefreshFirmwareMetadata => {
+                if let Err(error) = self.ports.firmware.refresh_metadata() {
+                    log.alert(&format!("Could not download LVFS metadata: {error}"));
+                }
+            }
+            Step::FlashFirmware => match self.ports.firmware.flash() {
+                Ok(()) => outcome.require_reboot(),
+                Err(error) => log.alert(&format!("fwupd did not flash firmware: {error}")),
+            },
+            Step::ListFirmware => {
+                self.ports.firmware.pending().iter().for_each(|line| log.note(line));
+                log.note("firmware flashing not requested (use --firmware)");
+            }
+            Step::SkipFlashingOnBattery => {
+                log.alert("Laptop is not on AC power: firmware flashing SKIPPED for safety");
+            }
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Debug for UpdateSystem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("UpdateSystem")
+    }
+}
