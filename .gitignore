@@ -6,3 +6,4 @@
 *.key
 *.priv
 .env
+.claude/hooks/
