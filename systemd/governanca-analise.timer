@@ -1,0 +1,11 @@
+[Unit]
+Description=Autoanálise semanal de drivers e firmware
+
+[Timer]
+OnCalendar=Mon *-*-* 10:00
+OnBootSec=15min
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

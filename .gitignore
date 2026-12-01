@@ -1,0 +1,6 @@
+relatorios/
+.claude/logs/
+.claude/settings.local.json
+*.log
+*.key
+*.priv

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(./scripts/analise.sh:*)",
+      "Bash(scripts/analise.sh:*)",
+      "Bash(./scripts/atualizar.sh)",
+      "Bash(scripts/atualizar.sh)",
+      "Bash(lspci:*)",
+      "Bash(lsmod:*)",
+      "Bash(uname:*)",
+      "Bash(nvidia-smi:*)",
+      "Bash(mokutil --sb-state)",
+      "Bash(mokutil --test-key:*)",
+      "Bash(mokutil --list-enrolled:*)",
+      "Bash(fwupdmgr get-devices:*)",
+      "Bash(fwupdmgr get-updates:*)",
+      "Bash(apt list:*)",
+      "Bash(apt-cache policy:*)",
+      "Bash(dpkg -l:*)",
+      "Bash(dkms status:*)",
+      "Bash(journalctl:*)",
+      "Bash(systemctl --failed:*)",
+      "Bash(shellcheck:*)"
+    ],
+    "ask": [
+      "Bash(./scripts/atualizar.sh --aplicar:*)",
+      "Bash(scripts/atualizar.sh --aplicar:*)",
+      "Bash(pkexec:*)",
+      "Bash(sudo:*)",
+      "Bash(apt-get install:*)",
+      "Bash(apt install:*)",
+      "Bash(git push:*)"
+    ],
+    "deny": [
+      "Bash(dd:*)",
+      "Bash(mkfs:*)",
+      "Bash(wipefs:*)",
+      "Bash(mokutil --disable-validation:*)",
+      "Bash(efibootmgr -B:*)",
+      "Read(/var/lib/dkms/mok.key)",
+      "Read(/var/lib/shim-signed/mok/MOK.priv)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guarda.sh" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/auditoria.sh" }
+        ]
+      }
+    ]
+  }
+}
