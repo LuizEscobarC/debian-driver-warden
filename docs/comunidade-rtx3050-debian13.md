@@ -26,7 +26,9 @@ xrandr --setprovideroutputsource NVIDIA-G0 modesetting && xrandr --auto
 - Versionado em `config/nvidia-hdmi.desktop`. Instale com `cp config/nvidia-hdmi.desktop ~/.config/autostart/`.
 - Se o monitor **apagar** com esse comando (há relatos), a alternativa é `sudo nvidia-xconfig --prime`:
   a NVIDIA desenha tudo e gasta mais bateria.
-- No Wayland é preciso `nvidia-drm modeset=1`. Nesta máquina já está configurado em `/etc/modprobe.d/`.
+- No Wayland é preciso `nvidia-drm modeset=1`. **Nesta máquina, com o driver 550, o modeset=1 causou
+  congelamentos** (Oops em `rm_acpi_notify`). Por isso ele foi removido e a sessão fica em X11.
+  Ver `docs/historico/2026-12-01-congelamento-nvidia-modeset.md`.
 - Fontes: [README NVIDIA (RandR 1.4)](https://download.nvidia.com/XFree86/Linux-x86_64/595.84/README/randr14.html),
   [Debian Wiki: NVIDIA Optimus](https://wiki.debian.org/NVIDIA%20Optimus),
   [reverse PRIME](https://forums.developer.nvidia.com/t/the-all-new-outputsink-feature-aka-reverse-prime/129828)

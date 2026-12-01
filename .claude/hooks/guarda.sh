@@ -43,6 +43,14 @@ if grep -qE '(trixie-backports|bpo)' <<<"$CMD" && grep -qE 'linux-(image|headers
   fi
 fi
 
+# nvidia-drm modeset=1 com driver < 580 congelou este notebook (incidente 2026-12-01)
+if grep -qE 'nvidia[-_]drm[. ]+.*modeset=1|nvidia[-_]drm\.modeset=1' <<<"$CMD"; then
+  NV=$(dpkg-query -W -f='${Version}' nvidia-kernel-dkms 2>/dev/null || true)
+  if [[ -n "$NV" && "${NV%%.*}" -lt 580 ]]; then
+    bloquear "nvidia-drm modeset=1 com driver ${NV%%.*}: causou Oops em rm_acpi_notify e congelamento (docs/historico/2026-12-01-congelamento-nvidia-modeset.md)"
+  fi
+fi
+
 # Instalador .run da NVIDIA conflita com os pacotes Debian
 grep -qE 'NVIDIA-Linux-.*\.run' <<<"$CMD" && bloquear "instalador .run da NVIDIA (use os pacotes do Debian)"
 

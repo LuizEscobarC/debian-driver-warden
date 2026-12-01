@@ -158,8 +158,14 @@ NV_VER=""
     if [[ "$SUSP" == enabled && "$PRESERVE" == 0 ]]; then
       info "NVIDIA suspensão" "Serviços de suspensão ativos mas PreserveVideoMemoryAllocations=0. Se a tela ficar preta ao acordar, ativar =1"
     fi
-    if [[ "$SESSAO" == wayland && "$MODESET" != Y* ]]; then
-      falha "NVIDIA modeset" "Sessão Wayland sem nvidia-drm modeset=1: monitores na NVIDIA não funcionam"
+    # Incidente 2026-12-01: com driver < 580, modeset=1 neste notebook causou quedas (Oops)
+    # em rm_acpi_notify e congelamento total. Ver docs/historico/2026-12-01-congelamento-nvidia-modeset.md
+    if [[ "$MODESET" == Y* ]] && (( ${NV_VER%%.*} < 580 )); then
+      falha "NVIDIA modeset" "nvidia-drm modeset=1 com driver ${NV_VER%%.*}: causou congelamentos neste notebook. Remover de /etc/modprobe.d/ e do GRUB"
+    elif [[ "$SESSAO" == wayland && "$MODESET" != Y* ]]; then
+      falha "NVIDIA modeset" "Sessão Wayland exige modeset=1, que congela este notebook com driver 550: use sessão X11 (GNOME em Xorg)"
+    else
+      ok "NVIDIA modeset" "modeset desligado com sessão X11 (configuração estável para driver 550)"
     fi
     info "NVIDIA GSP" "Firmware GSP: $GSP. Se houver engasgos visuais, testar NVreg_EnableGpuFirmware=0"
     if [[ "$POWERD" != active ]]; then
@@ -426,9 +432,48 @@ NV_VER=""
 
   # ================================================================ LOGS
   secao "Logs"
+
+  # --- Estabilidade do kernel. /proc/sys/kernel/tainted é legível sem root:
+  #     bit 7 (D) = houve Oops/queda · bit 9 (W) = WARNING · bit 14 (L) = soft lockup
+  TAINT=$(ler /proc/sys/kernel/tainted); TAINT=${TAINT:-0}
+  {
+    echo "tainted = $TAINT"
+    (( TAINT & 128 ))   && echo "  D: houve queda (Oops) neste boot"
+    (( TAINT & 16384 )) && echo "  L: houve soft lockup neste boot"
+    (( TAINT & 512 ))   && echo "  W: houve WARNING do kernel neste boot"
+    (( TAINT & 1 ))     && echo "  P: módulo proprietário carregado (normal com driver NVIDIA)"
+  } | bloco "Estado do kernel (taint)"
+  if (( TAINT & (128 | 16384) )); then
+    falha "Estabilidade" "O kernel já caiu neste boot (Oops/soft lockup): risco de congelamento. Salve o trabalho e reinicie; ver log"
+  fi
+
   if journalctl -k -b -n 1 --no-pager -q 2>/dev/null | grep -q .; then
-    ERROS=$(journalctl -b -k -p err --no-pager -q 2>/dev/null | tail -20 || true)
-    FWFAIL=$(journalctl -b -k --no-pager -q 2>/dev/null | grep -iE 'Direct firmware load .* failed|firmware: failed' | tail -10 || true)
+    # Quedas e travamentos no boot atual e no anterior
+    PADRAO='Oops|BUG:|soft lockup|hard LOCKUP|rcu_sched self-detected stall|rm_acpi_notify|NVRM: Xid|GPU has fallen off'
+    for B in 0 -1; do
+      QUEDAS=$(journalctl -b "$B" -k --no-pager -q 2>/dev/null | grep -E "$PADRAO" | head -15 || true)
+      [[ -z "$QUEDAS" ]] && continue
+      ROTULO=$( [[ $B == 0 ]] && echo "boot atual" || echo "boot anterior")
+      bloco "Quedas/travamentos no $ROTULO" <<<"$QUEDAS"
+      MOTIVO=$(grep -qE 'nvidia|NVRM|rm_acpi_notify' <<<"$QUEDAS" && echo " envolvendo o driver NVIDIA" || true)
+      falha "Quedas do kernel" "$(grep -cE 'Oops|BUG:|soft lockup|LOCKUP' <<<"$QUEDAS") queda(s)/travamento(s) no $ROTULO$MOTIVO (ver detalhes)"
+    done
+    # O boot anterior terminou com desligamento normal?
+    if journalctl --list-boots --no-pager -q 2>/dev/null | grep -qE '^ *-1 '; then
+      if ! journalctl -b -1 -n 30 --no-pager -q 2>/dev/null | grep -qE 'systemd-shutdown|Journal stopped|Reached target.*(Power-Off|Reboot|Shutdown)'; then
+        aviso "Último desligamento" "O boot anterior não terminou normalmente (travamento ou desligamento forçado)"
+      fi
+    fi
+
+
+    # Mensagens conhecidas e inofensivas (não contam como erro):
+    #  iwl-debug-yoyo.bin  firmware OPCIONAL de depuração do Wi-Fi Intel, nunca empacotado
+    #  hidpp ... 0x08      periférico Logitech dormindo ao ser consultado
+    #  linha vazia         continuação de mensagem multi-linha
+    INOFENSIVOS='iwl-debug-yoyo|hidpp_root_get_protocol_version: received protocol error 0x08|kernel: *$'
+    ERROS=$(journalctl -b -k -p err --no-pager -q 2>/dev/null | grep -vE "$INOFENSIVOS" | tail -20 || true)
+    FWFAIL=$(journalctl -b -k --no-pager -q 2>/dev/null | grep -iE 'Direct firmware load .* failed|firmware: failed' \
+      | grep -vE "$INOFENSIVOS" | sort -u -k6 | tail -10 || true)
     [[ -n "$ERROS" ]] && bloco "Erros do kernel neste boot" <<<"$ERROS"
     if [[ -n "$FWFAIL" ]]; then
       bloco "Firmware que falhou ao carregar" <<<"$FWFAIL"
