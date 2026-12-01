@@ -29,7 +29,16 @@ Project-specific items (Playwright, qlty, volumes, crontab, harness hooks, port 
   rc file). Home tools (nvm, uv, rustup) are only checked, because their installers are remote scripts.
 - When running elevated, the target is the invoking user's home (`PKEXEC_UID`/`SUDO_UID`), never root's.
 
-## Pending
+## Result
 
-The user runs `./target/release/governance update --apply` (it needs the graphical password prompt and network
-access to the PGDG repository). The closing summary lists what was fixed; `direnv` takes effect in new terminals.
+The user ran `governance update --apply`:
+
+- `pgdg` added after the downloaded key matched `B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8`.
+- Installed: direnv 2.32.1, htop, zip, pipx 1.7.1, python3-venv, postgresql-client-18 (psql 18.7). PGDG also
+  brought `libpq5` 19.0, which is backward compatible.
+- `eval "$(direnv hook bash)"` appended to `~/.bashrc`, with a timestamped backup; both files stay owned by the
+  user, as does `reports/latest-snapshot.json` written during the elevated run.
+- Closing summary: **3 fixed** (dev packages, a pending Chrome upgrade, direnv hook), 0 still pending, and one
+  transient temperature warning caused by the install itself.
+
+`direnv` takes effect in new terminals (`direnv allow` once per project with an `.envrc`).
