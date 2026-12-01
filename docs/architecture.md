@@ -30,6 +30,7 @@ flowchart LR
 | `policy` | `Policy` with `Rule`s (`PatternRule`, `LegacyDriverRule`) producing a `Verdict` |
 | `audit` | `ToolEvent`, `AuditEntry` |
 | `scheduling` | `Schedule` (weekly calendar, delay after boot) |
+| `thermal` | `ThermalSample` (peak temperature, `FanReading`s, `PlatformProfile`), `ThermalVerdict`, `ThermalOutcome`; rule: ≥ 90°C with fans < 75% of max and a `performance` profile available |
 | `workstation` | `WorkstationProfile` (declared packages, Docker, repositories, user tools), `Workstation` fact, `SshEntry` permission policy, `DirenvSetup`/`Shell`, `GitIdentity`, `Repository` with a pinned fingerprint |
 
 Every rule learned on this machine lives in the domain and has unit tests: kernel vs driver compatibility,
@@ -63,6 +64,7 @@ abstractions and never changes when a new area is added.
 | Use case | Composition |
 |---|---|
 | `TrackedAnalysis` | `AnalyzeSystem` + `SnapshotArchive`: compares the new report with the stored snapshot, then stores it |
+| `TuneThermalProfile` | samples → asks through `Confirmation` only when the fans are not ramping → `PowerProfiles::activate` → samples again |
 | `RemediateSystem` | `AnalyzeSystem` before → `UpdateSystem::apply` → `AnalyzeSystem` after → `Comparison` → store |
 
 `Comparison::between` groups findings by subject: a subject that had a warning/failure before and none now is

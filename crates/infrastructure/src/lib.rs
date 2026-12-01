@@ -8,5 +8,6 @@ pub mod policy;
 pub mod privileges;
 mod process;
 pub mod scheduling;
+pub mod thermal;
 pub mod update;
 pub mod workstation;

@@ -5,6 +5,7 @@ mod diagnostics;
 mod notification;
 mod policy;
 mod scheduling;
+mod thermal;
 mod update;
 
 pub use archive::SnapshotArchive;
@@ -14,6 +15,7 @@ pub use diagnostics::Source;
 pub use notification::Notifier;
 pub use policy::PolicyContextSource;
 pub use scheduling::AnalysisScheduler;
+pub use thermal::{Confirmation, PowerProfiles};
 pub use update::{
     DebianRepositories, DkmsModules, FirmwareUpdater, HomeMaintenance, MokEnroller, PackageManager, ProgressLog,
     RebootIndicator, RepositoryRegistrar, UpdateInspector,

@@ -17,6 +17,9 @@ description: Read-only self-analysis of every device (PCI, USB, Intel/NVIDIA GPU
      (GSP → stutter; PreserveVideoMemoryAllocations → black screen after resume; Dynamic Boost → gaming).
    - For GPU/HDMI/suspend symptoms, read `docs/community-rtx3050-debian13.md`.
    - If everything is ✅, say so in one line. Do not repeat the whole report.
-4. If action is needed, propose `/update`. **This skill never changes the system.**
-5. If you find a new problem or a false positive/negative, propose a domain change with a unit test and
+4. If the report has a `Thermal profile` warning (fans not ramping up), **ask the user** with AskUserQuestion
+   whether to switch to the `performance` profile (more fan noise, cooler CPU). On yes run
+   `./target/release/governance thermal --yes` and relay its before/after lines.
+5. If action is needed, propose `/update`. **This skill never changes the system.**
+6. If you find a new problem or a false positive/negative, propose a domain change with a unit test and
    record the lesson in `CLAUDE.md`.

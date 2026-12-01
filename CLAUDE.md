@@ -30,6 +30,7 @@ command), so rebuild before doing anything risky.
 | analyze, check, audit, "what is wrong" | skill `/analyze` (read only) |
 | update drivers/system/firmware | skill `/update` (simulate → confirm → apply → reboot → `/analyze`) |
 | install/check dev tools (docker, direnv, postgres client...) | `/analyze`, then `/update`; edit `config/workstation.json` for new tools |
+| laptop hot, fans quiet or "not spinning" | `/analyze`; if `Thermal profile` warns, ask the user, then `governance thermal --yes` |
 | machine froze / crashed | `/analyze` with journal access, then `docs/history/2026-12-01-nvidia-modeset-freeze.md` |
 
 Every `analyze` and `update --apply` ends by telling the user **what was fixed, what is still pending and what
@@ -70,7 +71,7 @@ Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.
 
 - Clean Architecture with horizontal slices: `domain` ← `application` ← `infrastructure` ← `presentation`.
   Cargo enforces the dependency rule; never add an inner → outer dependency. See `docs/architecture.md`.
-- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`, `workstation`.
+- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`, `workstation`, `thermal`.
 - Business rules live in the domain and are unit tested there. Infrastructure only collects facts.
 - No comments in code: names carry the intent. Small functions, SOLID, OO where it fits, functional otherwise.
 - New check = new fact type implementing `Assessable` + new `Source` adapter + one line in
@@ -102,6 +103,10 @@ Community-reported problems for this GPU on Debian 13, with sources, are in
   `/sys/firmware/efi/efivars/MokNew-*` exists.
 - After switching from nouveau, nouveau is blacklisted: if the nvidia module fails, the GPU has **no driver**
   (the screen keeps working through the Intel GPU).
+- **Fans "not working" on the G15:** they spin, but in the `balanced` profile the embedded controller holds them
+  near 50% even at 100°C. `performance` lets them ramp (66% → 92% measured). `dell_smm` exposes no manual
+  `pwm*_enable`, so the platform profile is the only control. Do not judge fans from a single reading: spikes last
+  seconds, which is why the thermal source samples for several seconds.
 - **Organization-managed hooks** also run on every Bash call. They block literal raw-disk commands, piped
   remote scripts, force pushes to `main` and multi-line or file-based commit messages. Build risky test
   strings from pieces, write documentation with the file tools, and commit with several single-line `-m`.

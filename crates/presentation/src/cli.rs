@@ -9,6 +9,7 @@ USAGE:
     governance update [--apply] [--firmware] [--no-nvidia] [--no-workstation]
     governance guard        PreToolUse hook (reads the Claude Code JSON event on stdin)
     governance audit        PostToolUse hook (reads the Claude Code JSON event on stdin)
+    governance thermal [--yes] [--set PROFILE]
     governance schedule install|remove
     governance help
 
@@ -35,12 +36,19 @@ pub enum ScheduleAction {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThermalAction {
+    Tune { assume_yes: bool },
+    Set(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     Analyze(AnalyzeOptions),
     Update(UpdateOptions),
     Guard,
     Audit,
     Schedule(ScheduleAction),
+    Thermal(ThermalAction),
     Help,
 }
 
@@ -52,6 +60,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         "guard" => Ok(Command::Guard),
         "audit" => Ok(Command::Audit),
         "schedule" => parse_schedule(rest).map(Command::Schedule),
+        "thermal" => parse_thermal(rest).map(Command::Thermal),
         "help" | "-h" | "--help" => Ok(Command::Help),
         other => Err(format!("unknown command: {other}")),
     }
@@ -83,6 +92,15 @@ fn parse_update(args: &[String]) -> Result<UpdateOptions, String> {
         "--no-workstation" => Ok(UpdateOptions { include_workstation: false, ..options }),
         other => Err(format!("unknown option for update: {other}")),
     })
+}
+
+fn parse_thermal(args: &[String]) -> Result<ThermalAction, String> {
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        [] => Ok(ThermalAction::Tune { assume_yes: false }),
+        ["--yes"] | ["-y"] => Ok(ThermalAction::Tune { assume_yes: true }),
+        ["--set", profile] => Ok(ThermalAction::Set((*profile).to_owned())),
+        _ => Err("thermal accepts --yes or --set PROFILE".to_owned()),
+    }
 }
 
 fn parse_schedule(args: &[String]) -> Result<ScheduleAction, String> {
@@ -135,6 +153,17 @@ mod tests {
         assert!(parse(&args("update --force")).is_err());
         assert!(parse(&args("schedule")).is_err());
         assert!(parse(&args("analyze -o")).is_err());
+    }
+
+    #[test]
+    fn parses_thermal_actions() {
+        assert_eq!(parse(&args("thermal")), Ok(Command::Thermal(ThermalAction::Tune { assume_yes: false })));
+        assert_eq!(parse(&args("thermal --yes")), Ok(Command::Thermal(ThermalAction::Tune { assume_yes: true })));
+        assert_eq!(
+            parse(&args("thermal --set balanced")),
+            Ok(Command::Thermal(ThermalAction::Set("balanced".into())))
+        );
+        assert!(parse(&args("thermal --set")).is_err());
     }
 
     #[test]

@@ -4,8 +4,9 @@ use std::rc::Rc;
 use application::ports::ProgressLog;
 use application::use_cases::{
     AnalyzeSystem, EvaluateCommand, Inspection, RecordAudit, RemediateSystem, ScheduleAnalysis, SourceInspection,
-    TrackedAnalysis, UpdatePorts, UpdateSystem,
+    TrackedAnalysis, TuneThermalProfile, UpdatePorts, UpdateSystem,
 };
+use infrastructure::thermal::{PowerProfilesCtl, ThermalSource};
 use infrastructure::archive::JsonSnapshotArchive;
 use domain::policy::Policy;
 use infrastructure::audit::JsonLinesAuditLog;
@@ -25,6 +26,18 @@ use infrastructure::workstation::{FingerprintedRepositoryRegistrar, HomeFixer, T
 
 use crate::project;
 
+const THERMAL_SAMPLES: u32 = 6;
+const THERMAL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+const TUNING_SAMPLES: u32 = 10;
+
+fn thermal_source(samples: u32) -> ThermalSource {
+    ThermalSource::new(samples, THERMAL_INTERVAL)
+}
+
+pub fn tune_thermal_profile() -> TuneThermalProfile {
+    TuneThermalProfile::new(Box::new(thermal_source(TUNING_SAMPLES)), Box::new(PowerProfilesCtl::default()))
+}
+
 fn inspection<S: application::ports::Source + 'static>(source: S) -> Box<dyn Inspection> {
     Box::new(SourceInspection::new(source))
 }
@@ -43,6 +56,7 @@ pub fn analyze_system() -> AnalyzeSystem {
             inspection(Video4LinuxSource::default()),
             inspection(InputDevicesSource),
             inspection(SysfsPowerSource),
+            inspection(thermal_source(THERMAL_SAMPLES)),
             inspection(StorageSource::default()),
             inspection(MokDkmsSource::default()),
             inspection(AptSource::default()),

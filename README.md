@@ -32,6 +32,7 @@ cargo test --workspace
 | `governance update --apply [--firmware] [--no-nvidia] [--no-workstation]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
 | `governance guard` | Claude Code PreToolUse hook: blocks dangerous Bash commands (exit 2) |
 | `governance audit` | Claude Code PostToolUse hook: appends each Bash command to `.claude/logs/audit.jsonl` |
+| `governance thermal [--yes] [--set PROFILE]` | Measures temperature and fans for ~10 s; when the CPU reaches 90°C with the fans below 75% of their maximum and a `performance` platform profile exists, asks to switch (`powerprofilesctl set performance`) and measures again |
 | `governance schedule install\|remove` | Weekly analysis via a systemd user timer, with a desktop notification on issues |
 
 With Claude Code, open the repository and use the skills `/analyze` and `/update`.
@@ -48,6 +49,7 @@ With Claude Code, open the repository and use the skills `/analyze` and `/update
 | Network | Wi-Fi band and signal, hard-blocked radios, Bluetooth |
 | Peripherals | webcam, touchpad, Logitech keyboard/mouse battery |
 | Power | battery health and cycles, AC, platform profile, temperatures, fans |
+| Cooling | peak temperature and fan load sampled over a few seconds, platform profile, fans that do not ramp up |
 | Storage | NVMe model/firmware/temperature, SMART availability, root usage |
 | Boot | Secure Boot, MOK key enrollment, DKMS modules, kernel headers |
 | Packages | non-free-firmware, pending upgrades, apt cache age, firmware packages, old kernels, LVFS firmware |
@@ -74,6 +76,21 @@ Compared with the analysis of 2026-12-01 14:40:
 `update --apply` diagnoses before and after applying and prints the same summary under
 **What was fixed on this machine**. Fixes that need a reboot (a new driver, an enrolled MOK key) show up as fixed
 in the first `governance analyze` after rebooting. The same section is added to the Markdown report.
+
+## Cooling: fans that do not ramp up
+
+On some laptops (observed on the Dell G15 5530) the embedded controller keeps the fans at about half speed in the
+`balanced` platform profile even when the CPU reaches its thermal limit. Measured on that machine:
+
+| Profile | CPU fan | GPU fan | CPU temperature |
+|---|---|---|---|
+| `balanced` | ~1,500–1,900 RPM (≈ 50%) | ~1,750–2,150 RPM | 72–100°C with spikes |
+| `performance` | ~2,400 RPM and rising with load | ~2,700 RPM | 68–72°C at the same load |
+
+`governance analyze` samples temperature and fans for a few seconds and warns when the CPU peaks at 90°C or more
+while every fan stays below 75% of its maximum. `governance thermal` asks before switching to `performance`
+(`--yes` answers for you, `--set balanced` reverts). The choice persists across reboots through
+power-profiles-daemon; expect more fan noise and a little more battery drain.
 
 ## Development workstation
 
