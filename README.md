@@ -1,89 +1,103 @@
 # governanca-debian
 
-Governança para o **Claude Code** analisar e atualizar drivers, firmware e pacotes de um
-Debian 13 (trixie), com regras, guardas e trilha de auditoria. Inclui o caso de uma GPU NVIDIA
-com **Secure Boot ativo**.
+Governance for **Claude Code** to analyze and update the drivers, firmware and packages of a Debian 13
+(trixie) laptop, with rules, guards and an audit trail. It covers the hard case of a hybrid NVIDIA GPU with
+**Secure Boot enabled**.
 
-Testado em um Dell G15 5530 (i7-13650HX, Intel UHD + RTX 3050).
+Tested on a Dell G15 5530 (i7-13650HX, Intel UHD + RTX 3050 6GB Laptop).
 
-## O que tem aqui
+The tooling is a single Rust binary, `governance`, built from a Cargo workspace organized as Clean
+Architecture horizontal slices with DDD bounded contexts (see [docs/architecture.md](docs/architecture.md)).
 
-```
-CLAUDE.md                        regras, fluxo obrigatório e lições aprendidas
-.claude/
-  settings.json                  permissões (allow / ask / deny) + hooks
-  hooks/guarda.sh                PreToolUse: bloqueia dd, mkfs, efibootmgr, desligar Secure Boot...
-  hooks/auditoria.sh             PostToolUse: registra cada comando em .claude/logs/auditoria.jsonl
-  skills/analisar/SKILL.md       /analisar  → autoanálise somente leitura
-  skills/atualizar/SKILL.md      /atualizar → simulação → confirmação → aplicação → verificação
-scripts/
-  analise.sh                     relatório Markdown de todos os dispositivos; sai com 0 (ok), 1 (avisos) ou 2 (falhas)
-  atualizar.sh                   simula por padrão; --aplicar; --firmware (BIOS/SSD, só na tomada)
-  instalar-timer.sh              instala a autoanálise semanal (systemd de usuário)
-systemd/                         unit + timer da autoanálise
-config/nvidia-hdmi.desktop       autostart do HDMI ligado na NVIDIA (PRIME reverso, X11)
-docs/comunidade-rtx3050-debian13.md   problemas e soluções da comunidade, com fontes
-docs/historico/                  registro de cada intervenção
+## Quick start
+
+```bash
+sudo apt install rustc cargo          # Debian packages, Rust 1.85
+cargo build --release
+cargo test --workspace
+cp config/claude-settings.json .claude/settings.json   # wires the guard/audit hooks
+./target/release/governance analyze
 ```
 
-## O que a autoanálise cobre
+## Commands
 
-| Área | Verificações |
+| Command | What it does |
 |---|---|
-| PCI / USB | todos os dispositivos com driver; interfaces sem driver; autosuspend em teclado/mouse |
-| GPU NVIDIA | driver ativo, kernel × driver (6.16+ exige 580+), kernel do backports, suspensão, GSP, Dynamic Boost, modeset |
-| Monitores | monitor no cabo sem imagem no X (PRIME reverso), autostart do HDMI |
-| Áudio | placas ALSA, saída/entrada padrão do PipeWire |
-| Rede | Wi-Fi (banda, sinal), rfkill, Bluetooth |
-| Periféricos | webcam, touchpad, bateria de teclado/mouse Logitech |
-| Energia | saúde e ciclos da bateria, perfil de energia, temperaturas, ventoinhas |
-| Armazenamento | SSD (firmware, temperatura), uso do disco |
-| Boot | Secure Boot, chave MOK, DKMS, headers |
-| Pacotes | repositórios, atualizações pendentes, firmware (fwupd/LVFS) |
-| Logs | erros do kernel, firmware que falhou ao carregar, unidades systemd com falha |
+| `governance analyze [--output FILE \| --directory DIR] [--notify]` | Read-only self-analysis. Markdown report plus **what was fixed, what is still pending and what is new** since the previous analysis; exit code 0 up to date, 1 warnings, 2 failures |
+| `governance update` | Simulation: shows the plan, upgradable packages, NVIDIA driver state and firmware |
+| `governance update --apply [--firmware] [--no-nvidia]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
+| `governance guard` | Claude Code PreToolUse hook: blocks dangerous Bash commands (exit 2) |
+| `governance audit` | Claude Code PostToolUse hook: appends each Bash command to `.claude/logs/audit.jsonl` |
+| `governance schedule install\|remove` | Weekly analysis via a systemd user timer, with a desktop notification on issues |
 
-## Uso com o Claude Code
+With Claude Code, open the repository and use the skills `/analyze` and `/update`.
 
-```bash
-cd governanca-debian
-claude
-> /analisar         # diagnóstico, não altera nada
-> /atualizar        # fluxo completo, pede confirmação antes de aplicar
+## What the analysis covers
+
+| Area | Checks |
+|---|---|
+| System | Debian, kernel, model, BIOS, CPU, microcode, memory, session, TPM |
+| PCI / USB | every device and its driver; interfaces without a driver; autosuspend on keyboards/mice |
+| NVIDIA GPU | driver in use, kernel vs driver (6.16+ needs 580+), backports kernel, modeset, suspend, GSP, Dynamic Boost |
+| Displays | display plugged in but dark in X (reverse PRIME), HDMI autostart |
+| Audio | ALSA cards, PipeWire default sink/source |
+| Network | Wi-Fi band and signal, hard-blocked radios, Bluetooth |
+| Peripherals | webcam, touchpad, Logitech keyboard/mouse battery |
+| Power | battery health and cycles, AC, platform profile, temperatures, fans |
+| Storage | NVMe model/firmware/temperature, SMART availability, root usage |
+| Boot | Secure Boot, MOK key enrollment, DKMS modules, kernel headers |
+| Packages | non-free-firmware, pending upgrades, apt cache age, firmware packages, old kernels, LVFS firmware |
+| Logs | kernel taint (no root needed), oops/lockups/NVIDIA Xid in current and previous boot, unclean shutdown, firmware load failures, kernel errors, failed systemd units |
+
+Known-harmless kernel messages (`iwl-debug-yoyo.bin`, Logitech HID++ `0x08`) are filtered out.
+
+## What was fixed on this machine
+
+Every analysis stores a snapshot of its findings in `reports/latest-snapshot.json` and compares itself with
+the previous one, so the user always sees the effect of a change:
+
+```
+Compared with the analysis of 2026-12-01 14:40:
+✅ Fixed: 5
+  - Kernel crashes: 9 crash(es)/lockup(s) in the previous boot involving the NVIDIA driver → no longer reported
+  - NVIDIA modeset: nvidia-drm modeset=1 with driver 550.163.01 froze this laptop → modeset disabled, x11 session
+  - ...
+⚠️ Still pending: 0
+❌ New problems: 0
 ```
 
-## Uso manual
+`update --apply` diagnoses before and after applying and prints the same summary under
+**What was fixed on this machine**. Fixes that need a reboot (a new driver, an enrolled MOK key) show up as fixed
+in the first `governance analyze` after rebooting. The same section is added to the Markdown report.
 
-```bash
-scripts/analise.sh                         # relatório na tela
-scripts/analise.sh -o relatorios/hoje.md   # relatório em arquivo
-scripts/atualizar.sh                       # simulação
-scripts/atualizar.sh --aplicar             # aplica (abre janela de senha via pkexec)
-scripts/atualizar.sh --aplicar --firmware  # também grava firmware via fwupd
-```
+## What `update --apply` does
 
-## Autoanálise automática
+1. Adds `contrib non-free` to the Debian repositories (with a timestamped backup of `sources.list`).
+2. `apt-get update` and `apt-get full-upgrade`.
+3. With an NVIDIA GPU: installs `nvidia-driver`, `nvidia-kernel-dkms`, kernel headers and firmware, then rebuilds DKMS.
+4. With Secure Boot and an unenrolled DKMS key: queues the key in MOK with a random one-time password and
+   disables the MokManager timeout so the blue screen waits for the user.
+5. Refreshes LVFS metadata; with `--firmware` and AC power, flashes firmware.
+6. Diagnoses the machine again and prints what was fixed, what is still pending and what is new.
+7. Reports whether a reboot is needed and prints the MOK instructions.
 
-```bash
-scripts/instalar-timer.sh            # toda segunda às 10h e 15 min após o boot
-scripts/instalar-timer.sh --remover
-```
+The log goes to `/var/log/governance-debian/` (mode 0600, it may contain the one-time MOK password).
 
-Quando houver pendências, aparece uma notificação no desktop e o relatório fica em `relatorios/`.
-Para a interpretação do Claude sem interação: `claude -p "/analisar"`.
+## Guard rules
 
-## O que o `atualizar.sh --aplicar` faz
+`governance guard` blocks: raw disk/partition tools, recursive removal of system directories, destructive MOK
+changes, UEFI boot entry changes, EFI variable writes, firmware flashing outside `governance update`, removal
+of kernel/bootloader/driver packages, backports kernels with a driver older than 580, `nvidia-drm modeset=1`
+with a driver older than 580, NVIDIA `.run` installers, and external repositories or piped remote scripts.
 
-1. Adiciona `contrib non-free` aos repositórios do Debian (com backup do `sources.list`).
-2. `apt-get update && apt-get full-upgrade`.
-3. Se houver GPU NVIDIA: instala `nvidia-driver`, `nvidia-kernel-dkms`, headers e firmware.
-4. Com Secure Boot ativo e a chave DKMS não registrada: importa a chave no MOK com uma senha aleatória
-   e desliga o timeout do MokManager.
-5. Atualiza os metadados do LVFS. Com `--firmware` e na tomada, grava o firmware.
-6. Mostra se é preciso reiniciar e as instruções do MOK.
+## Secure Boot + NVIDIA: the manual step
 
-Log completo em `/var/log/governanca-debian/` (legível só pelo root).
+After `update --apply` the machine shows the blue **Perform MOK management** screen at reboot:
+**Enroll MOK → Continue → Yes → password → Reboot**. Never choose "Continue boot".
 
-## Secure Boot + NVIDIA: o passo manual
+## Documentation
 
-No reboot após o `--aplicar`, aparece a tela azul **Perform MOK management**:
-**Enroll MOK → Continue → Yes → senha → Reboot**. Não escolha "Continue boot".
+- [CLAUDE.md](CLAUDE.md) — rules, workflow, code conventions and lessons learned
+- [docs/architecture.md](docs/architecture.md) — layers, bounded contexts, how to extend
+- [docs/community-rtx3050-debian13.md](docs/community-rtx3050-debian13.md) — community issues and fixes, with sources
+- [docs/history/](docs/history/) — every intervention on this machine

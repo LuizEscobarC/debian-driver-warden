@@ -25,3 +25,7 @@ pub fn reports() -> PathBuf {
 pub fn audit_log() -> PathBuf {
     root().join(".claude/logs/audit.jsonl")
 }
+
+pub fn latest_snapshot() -> PathBuf {
+    reports().join("latest-snapshot.json")
+}

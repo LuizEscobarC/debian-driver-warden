@@ -1,76 +1,101 @@
-# Governança de drivers e firmware — Debian 13 (trixie)
+# Driver and firmware governance — Debian 13 (trixie)
 
-Este repositório governa como o Claude Code analisa e atualiza drivers, firmware e pacotes desta
-máquina. Responda sempre em **português**.
+This repository governs how Claude Code analyzes and updates the drivers, firmware and packages of this
+machine. Reply to the user in Brazilian Portuguese. Everything committed to this repository — code,
+documentation, commit messages, report text — is written in **English**. Commits carry no AI attribution
+trailers.
 
-## Máquina-alvo
+## Target machine
 
-- Dell G15 5530 · Intel i7-13650HX · Intel UHD (i915) + NVIDIA RTX 3050 6GB Laptop (híbrido/PRIME)
-- Wi-Fi Intel (iwlwifi) · Ethernet Realtek (r8169) · Áudio Intel SOF
-- **Secure Boot ATIVO**: todo módulo DKMS precisa estar assinado com a chave em `/var/lib/dkms/mok.pub`,
-  registrada no MOK.
+- Dell G15 5530 · Intel i7-13650HX · Intel UHD (i915) + NVIDIA RTX 3050 6GB Laptop (hybrid, reverse PRIME)
+- Intel Wi-Fi (iwlwifi) · Realtek Ethernet (r8169) · Intel SOF audio · Logitech Unifying receiver
+- **Secure Boot is ENABLED**: every DKMS module must be signed with `/var/lib/dkms/mok.pub`, enrolled in MOK.
+- Session: **GNOME on Xorg (X11)**. Wayland is not supported with the current driver (see rule 10).
 
-## Fluxo obrigatório
+## Build first
 
-| Pedido do usuário | Fazer |
+The hooks, skills and the weekly timer call the release binary. After cloning or changing code:
+
+```bash
+cargo build --release && cargo test --workspace
+```
+
+If `target/release/governance` is missing, the hooks fail open (Claude Code reports a hook error and runs the
+command), so rebuild before doing anything risky.
+
+## Mandatory workflow
+
+| User request | Do |
 |---|---|
-| analisar, verificar, checar | skill `/analisar` (só leitura) |
-| atualizar drivers/sistema/firmware | skill `/atualizar` (simulação → confirmação → aplicar → reboot → `/analisar`) |
+| analyze, check, audit, "what is wrong" | skill `/analyze` (read only) |
+| update drivers/system/firmware | skill `/update` (simulate → confirm → apply → reboot → `/analyze`) |
+| machine froze / crashed | `/analyze` with journal access, then `docs/history/2026-12-01-nvidia-modeset-freeze.md` |
 
-## Regras
+Every `analyze` and `update --apply` ends by telling the user **what was fixed, what is still pending and what
+is new** on the machine (comparison with `reports/latest-snapshot.json`). Always relay that summary to the user.
 
-1. **Simule antes de aplicar.** `scripts/atualizar.sh` sem flags é sempre o primeiro passo.
-2. **Root só via scripts do repo** (`scripts/atualizar.sh --aplicar`), que usam `pkexec`. O usuário
-   digita a senha na janela gráfica. O `!` do Claude Code **não tem TTY**, então `! sudo -v` não funciona.
-3. **Firmware (BIOS/SSD/EC)** só com autorização explícita e separada, e só na tomada
-   (`--aplicar --firmware`). Nunca grave firmware direto com `fwupdmgr`.
-4. **Nunca** desligue o Secure Boot nem a validação do shim (`mokutil --disable-validation`) para
-   "resolver" um driver. A solução é assinar e registrar a chave.
-5. **Nunca** leia, copie ou commite chaves privadas (`/var/lib/dkms/mok.key`).
-6. Só declare sucesso depois de verificar (`/analisar` com status ✅ ou `nvidia-smi` funcionando).
-7. Relatórios e históricos **sem números de série**, e-mails ou hostname. `relatorios/` não vai
-   para o git.
-8. Use só repositórios oficiais do Debian para drivers. Nada de `.run` da NVIDIA, PPAs ou `curl | sh`.
-9. **Não instale kernel do `trixie-backports`** enquanto o driver NVIDIA for < 580: kernel 6.16+ não
-   compila o driver 550. O `guarda.sh` bloqueia isso.
-10. **Não ative `nvidia-drm modeset=1`** (nem em `/etc/modprobe.d/` nem no GRUB) com driver < 580.
-    Neste notebook isso derrubou o driver em eventos ACPI e **congelou o sistema** (2026-12-01).
-    Consequência: use sessão **X11**. O Wayland exige modeset. O `guarda.sh` bloqueia isso.
-11. Ajustes de módulo (`PreserveVideoMemoryAllocations`, `EnableGpuFirmware`, `nvidia-powerd`) **só com
-    sintoma**. Os itens ℹ️ do relatório não são problemas. Consulte `docs/comunidade-rtx3050-debian13.md`.
+## Rules
 
-Os hooks em `.claude/hooks/` bloqueiam os comandos perigosos (`guarda.sh`) e registram todo comando
-Bash em `.claude/logs/auditoria.jsonl` (`auditoria.sh`).
+1. **Simulate before applying.** `governance update` without flags is always the first step.
+2. **Root only through `governance update --apply`**, which re-executes itself with `pkexec` (graphical
+   password prompt). Claude Code's `!` prefix has **no TTY**, so `! sudo -v` does not work.
+3. **Firmware (BIOS/SSD/EC)** only with explicit, separate authorization and only on AC power
+   (`--apply --firmware`). Never flash with `fwupdmgr` directly.
+4. **Never** disable Secure Boot or shim validation to "fix" a driver. Sign and enroll the key instead.
+5. **Never** read, copy or commit private keys (`/var/lib/dkms/mok.key`).
+6. Only claim success after verifying (`/analyze` status ✅ or a working `nvidia-smi`).
+7. Reports and history **without serial numbers, e-mails or hostnames**. `reports/` is not committed.
+8. Drivers only from official Debian repositories: no NVIDIA `.run` installers, PPAs or piped remote scripts.
+9. **Do not install a `trixie-backports` kernel** while the NVIDIA driver is older than 580: kernel 6.16+
+   cannot build driver 550. `governance guard` blocks it.
+10. **Do not enable `nvidia-drm modeset=1`** (neither in `/etc/modprobe.d/` nor in GRUB) with a driver older
+    than 580. On this laptop it crashed the driver on ACPI events and **froze the system** (2026-12-01).
+    Consequence: stay on X11, because Wayland requires modeset. `governance guard` blocks it.
+11. Module tweaks (`PreserveVideoMemoryAllocations`, `EnableGpuFirmware`, `nvidia-powerd`) **only when there
+    is a symptom**. ℹ️ items in the report are not problems. See `docs/community-rtx3050-debian13.md`.
+12. Third-party repositories (e.g. Pritunl) only with a pinned key fingerprint
+    (see `docs/history/2026-12-01-pritunl-client.md`).
+13. History rewrites and force pushes to `main` are blocked by the organization hook: the user runs them.
 
-## Problemas conhecidos (lições aprendidas)
+`governance guard` (PreToolUse) blocks dangerous commands and `governance audit` (PostToolUse) appends every
+Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.json`.
 
-Os problemas relatados pela comunidade para esta GPU no Debian 13, com fontes, estão em
-`docs/comunidade-rtx3050-debian13.md`. Leia esse arquivo antes de diagnosticar vídeo, HDMI,
-suspensão ou desempenho da GPU.
+## Code conventions
 
-- **Notebook congela (tela parada, sem resposta, só desliga no botão):** procure no log do kernel o
-  `Oops` em `rm_acpi_notify [nvidia]` seguido de `soft lockup`. A causa foi `nvidia-drm modeset=1` com o
-  driver 550. A correção é remover o arquivo de `/etc/modprobe.d/`, rodar `update-initramfs -u` e
-  reiniciar. Ver `docs/historico/2026-12-01-congelamento-nvidia-modeset.md`. A `/analisar` detecta quedas
-  pelo `/proc/sys/kernel/tainted` (sem root) e pelo journal (grupo `adm`).
-- **Ler logs como root:** o `pkexec` funciona (abre janela de senha). Para o boot que travou, use
-  `journalctl -b -1 -k`. O usuário está no grupo `adm` desde 2026-12-01 (vale após novo login).
-- **Teste de grupo com `grep adm`** casa com `lpadmin`. Use `id -nG | tr ' ' '\n' | grep -x adm`.
-- **HDMI não reconhecido:** a porta HDMI do G15 sai da NVIDIA. No X11, rode
-  `xrandr --setprovideroutputsource NVIDIA-G0 modesetting && xrandr --auto`. Para valer em todo login, copie
-  `config/nvidia-hdmi.desktop` para `~/.config/autostart/`. A `/analisar` detecta monitor no cabo sem imagem.
-  Isso **não** depende de `modeset=1`.
-- **O usuário não lê os logs do kernel** (não está no grupo `adm`): o `journalctl -k` volta vazio, e isso
-  parecia "sem erros". A `/analisar` agora avisa. A correção é `sudo usermod -aG adm $USER` e novo login.
-- **Driver NVIDIA não carrega após instalar, e `mokutil --test-key` diz "not enrolled":** a tela azul
-  do MokManager passou sozinha (timeout de cerca de 10 s) ou foi escolhido "Continue boot". A pendência
-  é consumida mesmo assim. Solução: importar a chave de novo e rodar `mokutil --timeout -1`, para a
-  tela esperar o usuário. O `atualizar.sh` já faz isso. (Ocorrido em 2026-12-01.)
-- **Com `set -o pipefail`, `mokutil --test-key | grep` falha mesmo com a chave registrada**, porque o
-  mokutil sai com código ≠ 0. Capture a saída em variável e teste a string.
-- `mokutil --list-new` não mostra nada sem root. Para saber se há registro pendente, confira se
-  existe `/sys/firmware/efi/efivars/MokNew-*`.
-- Após trocar de nouveau para nvidia, o nouveau fica em blacklist. Se o módulo nvidia não carregar,
-  a placa fica **sem driver** (a tela continua pela Intel).
-- Na mensagem "Failed to access kernel trusted keyring" do `mokutil --test-key`, o que importa
-  é a última linha.
+- Clean Architecture with horizontal slices: `domain` ← `application` ← `infrastructure` ← `presentation`.
+  Cargo enforces the dependency rule; never add an inner → outer dependency. See `docs/architecture.md`.
+- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`.
+- Business rules live in the domain and are unit tested there. Infrastructure only collects facts.
+- No comments in code: names carry the intent. Small functions, SOLID, OO where it fits, functional otherwise.
+- New check = new fact type implementing `Assessable` + new `Source` adapter + one line in
+  `crates/presentation/src/composition.rs`. Nothing else changes (open/closed).
+- New guard rule = one entry in `crates/domain/src/policy/rules.rs` plus allow/block cases in its tests.
+
+## Known problems (lessons learned)
+
+Community-reported problems for this GPU on Debian 13, with sources, are in
+`docs/community-rtx3050-debian13.md`. Read it before diagnosing video, HDMI, suspend or GPU performance.
+
+- **Laptop freezes (frozen screen, no response, only the power button works):** look for an `Oops` in
+  `rm_acpi_notify [nvidia]` followed by `soft lockup`. Cause: `nvidia-drm modeset=1` with driver 550.
+  Fix: remove the file from `/etc/modprobe.d/`, run `update-initramfs -u`, reboot.
+  `/analyze` detects crashes through `/proc/sys/kernel/tainted` (no root) and the journal (`adm` group).
+- **Reading logs as root:** `pkexec` works (graphical prompt). For the boot that froze use
+  `journalctl -b -1 -k`. The user is in the `adm` group since 2026-12-01 (effective after a new login;
+  until then run `sg adm -c '...'`).
+- **Group checks with `grep adm`** also match `lpadmin`. Use `id -nG | tr ' ' '\n' | grep -x adm`.
+- **No kernel log access looks like "no errors".** `/analyze` reports a warning instead.
+- **HDMI not detected:** the G15 HDMI port is wired to the NVIDIA GPU. On X11 run
+  `xrandr --setprovideroutputsource NVIDIA-G0 modesetting && xrandr --auto`. To persist, copy
+  `config/nvidia-hdmi.desktop` to `~/.config/autostart/`. This does **not** require `modeset=1`.
+- **NVIDIA driver does not load after install and `mokutil --test-key` says "not enrolled":** the MokManager
+  blue screen timed out (~10 s) or "Continue boot" was chosen; the pending request is consumed anyway.
+  Re-import the key and run `mokutil --timeout -1` so the screen waits. `governance update --apply` does this.
+- `mokutil --test-key` exits non-zero even when the key is enrolled: inspect the output, not the exit code.
+- `mokutil --list-new` shows nothing without root. A pending enrollment exists if
+  `/sys/firmware/efi/efivars/MokNew-*` exists.
+- After switching from nouveau, nouveau is blacklisted: if the nvidia module fails, the GPU has **no driver**
+  (the screen keeps working through the Intel GPU).
+- **Organization-managed hooks** also run on every Bash call. They block literal raw-disk commands, piped
+  remote scripts, force pushes to `main` and multi-line or file-based commit messages. Build risky test
+  strings from pieces, write documentation with the file tools, and commit with several single-line `-m`.

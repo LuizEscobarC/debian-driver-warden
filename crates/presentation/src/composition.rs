@@ -3,9 +3,10 @@ use std::rc::Rc;
 
 use application::ports::ProgressLog;
 use application::use_cases::{
-    AnalyzeSystem, EvaluateCommand, Inspection, RecordAudit, ScheduleAnalysis, SourceInspection, UpdatePorts,
-    UpdateSystem,
+    AnalyzeSystem, EvaluateCommand, Inspection, RecordAudit, RemediateSystem, ScheduleAnalysis, SourceInspection,
+    TrackedAnalysis, UpdatePorts, UpdateSystem,
 };
+use infrastructure::archive::JsonSnapshotArchive;
 use domain::policy::Policy;
 use infrastructure::audit::JsonLinesAuditLog;
 use infrastructure::clock::LocalClock;
@@ -49,6 +50,18 @@ pub fn analyze_system() -> AnalyzeSystem {
         ],
         Box::new(LocalClock),
     )
+}
+
+fn archive() -> Box<JsonSnapshotArchive> {
+    Box::new(JsonSnapshotArchive::new(project::latest_snapshot()))
+}
+
+pub fn tracked_analysis() -> TrackedAnalysis {
+    TrackedAnalysis::new(analyze_system(), archive())
+}
+
+pub fn remediate_system(log: Rc<dyn ProgressLog>) -> RemediateSystem {
+    RemediateSystem::new(analyze_system(), update_system(log), archive())
 }
 
 pub fn update_system(log: Rc<dyn ProgressLog>) -> UpdateSystem {

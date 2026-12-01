@@ -1,8 +1,8 @@
-relatorios/
+/target/
+/reports/
 .claude/logs/
 .claude/settings.local.json
 *.log
 *.key
 *.priv
-/target/
-/reports/
+.env

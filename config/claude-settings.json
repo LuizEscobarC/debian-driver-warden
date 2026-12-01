@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(./target/release/governance analyze:*)",
+      "Bash(./target/release/governance update)",
+      "Bash(./target/release/governance help)",
+      "Bash(cargo build:*)",
+      "Bash(cargo test:*)",
+      "Bash(lspci:*)",
+      "Bash(lsusb:*)",
+      "Bash(lsmod:*)",
+      "Bash(uname:*)",
+      "Bash(nvidia-smi:*)",
+      "Bash(mokutil --sb-state)",
+      "Bash(mokutil --test-key:*)",
+      "Bash(fwupdmgr get-devices:*)",
+      "Bash(fwupdmgr get-updates:*)",
+      "Bash(apt list:*)",
+      "Bash(apt-cache policy:*)",
+      "Bash(dpkg -l:*)",
+      "Bash(dkms status:*)",
+      "Bash(journalctl:*)",
+      "Bash(systemctl --failed:*)"
+    ],
+    "ask": [
+      "Bash(./target/release/governance update --apply:*)",
+      "Bash(./target/release/governance schedule:*)",
+      "Bash(pkexec:*)",
+      "Bash(sudo:*)",
+      "Bash(apt-get install:*)",
+      "Bash(apt install:*)",
+      "Bash(git push:*)"
+    ],
+    "deny": [
+      "Bash(mkfs:*)",
+      "Bash(wipefs:*)",
+      "Bash(mokutil --disable-validation:*)",
+      "Bash(efibootmgr -B:*)",
+      "Read(/var/lib/dkms/mok.key)",
+      "Read(/var/lib/shim-signed/mok/MOK.priv)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/target/release/governance guard"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/target/release/governance audit"
+          }
+        ]
+      }
+    ]
+  }
+}

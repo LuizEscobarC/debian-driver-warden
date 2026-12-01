@@ -1,3 +1,4 @@
+mod archive;
 mod audit;
 mod clock;
 mod diagnostics;
@@ -6,6 +7,7 @@ mod policy;
 mod scheduling;
 mod update;
 
+pub use archive::SnapshotArchive;
 pub use audit::AuditLog;
 pub use clock::Clock;
 pub use diagnostics::Source;

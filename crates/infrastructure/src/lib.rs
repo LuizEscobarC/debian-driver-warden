@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod audit;
 pub mod clock;
 pub mod diagnostics;

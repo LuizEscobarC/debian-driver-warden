@@ -2,13 +2,13 @@ use std::path::Path;
 use std::rc::Rc;
 
 use application::ports::{Clock, ProgressLog};
-use application::use_cases::Simulation;
+use application::use_cases::{Remediation, Simulation};
 use domain::update::{UpdateOptions, UpdateOutcome};
 use infrastructure::clock::LocalClock;
 use infrastructure::privileges::Privileges;
 use infrastructure::update::ConsoleFileLog;
 
-use crate::composition;
+use crate::{composition, markdown};
 
 const LOG_DIRECTORY: &str = "/var/log/governance-debian";
 
@@ -31,6 +31,15 @@ fn print_simulation(simulation: &Simulation, log: &dyn ProgressLog) {
     }
     log.step("Firmware (fwupd)");
     simulation.pending_firmware.iter().for_each(|line| log.note(line));
+}
+
+fn print_diagnosis(remediation: &Remediation, log: &dyn ProgressLog) {
+    log.step("What was fixed on this machine");
+    markdown::change_lines(&remediation.changes).iter().for_each(|line| log.note(line));
+    log.note(&format!("Current status: {}", markdown::status_line(remediation.report.status())));
+    if remediation.outcome.reboot_required() {
+        log.note("Some fixes only take effect after the reboot: run `governance analyze` afterwards to confirm them.");
+    }
 }
 
 fn print_outcome(outcome: &UpdateOutcome, log: &dyn ProgressLog) {
@@ -71,10 +80,12 @@ fn apply(options: &UpdateOptions) -> i32 {
     if let Some(path) = log.path() {
         log.step(&format!("Start: {} · log at {}", LocalClock.iso_8601(), path.display()));
     }
-    let use_case = composition::update_system(Rc::clone(&log) as Rc<dyn ProgressLog>);
-    match use_case.apply(options) {
-        Ok(outcome) => {
-            print_outcome(&outcome, log.as_ref());
+    let use_case = composition::remediate_system(Rc::clone(&log) as Rc<dyn ProgressLog>);
+    log.step("Diagnosing the machine before the update");
+    match use_case.execute(options) {
+        Ok(remediation) => {
+            print_diagnosis(&remediation, log.as_ref());
+            print_outcome(&remediation.outcome, log.as_ref());
             0
         }
         Err(error) => {
