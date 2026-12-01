@@ -65,4 +65,5 @@ The weekly bash timer (`governanca-analise`) was replaced by `governance-analysi
 | `.claude/settings.json` | merged: `governance guard` (PreToolUse) and `governance audit` (PostToolUse) |
 | Weekly analysis | `governance-analysis.timer`, next run on Monday at 10:00 |
 | Tests | 62 passing, release build without warnings |
+| Repository name | `governanca-debian` renamed to `debian-driver-warden` (English, specific); log directory now `/var/log/debian-driver-warden/` |
 | Visibility | open source under the MIT license; the full history was checked for serial numbers, hostnames and e-mails before publishing |

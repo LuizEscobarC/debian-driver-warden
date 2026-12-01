@@ -1,4 +1,4 @@
-# governanca-debian
+# debian-driver-warden
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -85,7 +85,7 @@ in the first `governance analyze` after rebooting. The same section is added to 
 6. Diagnoses the machine again and prints what was fixed, what is still pending and what is new.
 7. Reports whether a reboot is needed and prints the MOK instructions.
 
-The log goes to `/var/log/governance-debian/` (mode 0600, it may contain the one-time MOK password).
+The log goes to `/var/log/debian-driver-warden/` (mode 0600, it may contain the one-time MOK password).
 
 ## Guard rules
 

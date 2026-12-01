@@ -10,7 +10,7 @@ use infrastructure::update::ConsoleFileLog;
 
 use crate::{composition, markdown};
 
-const LOG_DIRECTORY: &str = "/var/log/governance-debian";
+const LOG_DIRECTORY: &str = "/var/log/debian-driver-warden";
 
 fn print_simulation(simulation: &Simulation, log: &dyn ProgressLog) {
     log.step("SIMULATION: nothing will change (use --apply)");

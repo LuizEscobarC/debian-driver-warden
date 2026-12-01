@@ -14,7 +14,7 @@ Follow the steps **in order**. Never skip the simulation.
    flash it and remind the user the laptop must be on AC power.
 4. **Apply:** run `./target/release/governance update --apply` (add `--firmware` only if authorized).
    A graphical password prompt (pkexec) opens: tell the user first. Use a long timeout (600000 ms).
-   The full log is written to `/var/log/governance-debian/` (root only, may contain the MOK password).
+   The full log is written to `/var/log/debian-driver-warden/` (root only, may contain the MOK password).
 5. **After:**
    - Relay the **What was fixed on this machine** section (fixed / still pending / new) to the user.
    - If the output shows the MOK box, relay the password and instructions **exactly**
