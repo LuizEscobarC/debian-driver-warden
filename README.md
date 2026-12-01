@@ -15,7 +15,7 @@ Architecture horizontal slices with DDD bounded contexts (see [docs/architecture
 sudo apt install rustc cargo          # Debian packages, Rust 1.85
 cargo build --release
 cargo test --workspace
-cp config/claude-settings.json .claude/settings.json   # wires the guard/audit hooks
+jq -f config/settings-migration.jq .claude/settings.json > .claude/settings.json.new && mv .claude/settings.json.new .claude/settings.json   # merges the guard/audit hooks into the existing settings
 ./target/release/governance analyze
 ```
 
@@ -94,6 +94,14 @@ with a driver older than 580, NVIDIA `.run` installers, and external repositorie
 
 After `update --apply` the machine shows the blue **Perform MOK management** screen at reboot:
 **Enroll MOK → Continue → Yes → password → Reboot**. Never choose "Continue boot".
+
+## Claude Code settings are merged, never overwritten
+
+`.claude/settings.json` is shared with other tooling (for example the ai-first harness hooks and MCP
+permissions). `config/settings-migration.jq` changes only what belongs to this project: it removes permissions
+for the retired bash scripts, adds the `governance` permissions without duplicates and points the legacy
+`guarda.sh`/`auditoria.sh` hook entries to `governance guard`/`governance audit`. Every other key, hook and
+permission is kept, and running it twice changes nothing.
 
 ## Documentation
 

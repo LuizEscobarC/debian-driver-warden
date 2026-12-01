@@ -46,5 +46,7 @@ The weekly bash timer (`governanca-analise`) was replaced by `governance-analysi
 
 - All `Co-Authored-By` trailers were removed from the history; commits carry no AI attribution.
 - The organization-managed hooks forbid editing `.claude/settings.json` and force-pushing `main`
-  from Claude Code. The new settings live in `config/claude-settings.json`; the user copies them and runs the
-  force push.
+  from Claude Code. The settings change ships as `config/settings-migration.jq`, an incremental and idempotent
+  merge that keeps the ai-first harness entries (overwriting the file would break that harness); the user applies
+  it and runs the force push. Until then, ignored shims at `.claude/hooks/guarda.sh` and `auditoria.sh` forward
+  the legacy hook entries to the `governance` binary.

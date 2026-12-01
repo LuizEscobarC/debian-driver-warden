@@ -56,6 +56,8 @@ is new** on the machine (comparison with `reports/latest-snapshot.json`). Always
 12. Third-party repositories (e.g. Pritunl) only with a pinned key fingerprint
     (see `docs/history/2026-12-01-pritunl-client.md`).
 13. History rewrites and force pushes to `main` are blocked by the organization hook: the user runs them.
+14. **Never overwrite `.claude/settings.json`**: it is shared with the ai-first harness. Change it only through
+    `config/settings-migration.jq` (incremental, idempotent), and only the user applies it (organization hook).
 
 `governance guard` (PreToolUse) blocks dangerous commands and `governance audit` (PostToolUse) appends every
 Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.json`.
