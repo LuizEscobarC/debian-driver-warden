@@ -11,7 +11,7 @@ mod nvidia;
 mod packages;
 mod pci;
 mod power;
-mod session;
+pub(crate) mod session;
 mod storage;
 mod system;
 mod usb;

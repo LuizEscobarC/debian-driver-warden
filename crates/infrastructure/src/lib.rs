@@ -2,6 +2,7 @@ pub mod archive;
 pub mod audit;
 pub mod clock;
 pub mod diagnostics;
+pub mod driver;
 mod files;
 pub mod notification;
 pub mod policy;

@@ -12,6 +12,7 @@ USAGE:
                       [--nvidia-acpi-patch]
     governance guard        PreToolUse hook (reads the Claude Code JSON event on stdin)
     governance audit        PostToolUse hook (reads the Claude Code JSON event on stdin)
+    governance driver [--ask]   identify the right NVIDIA driver; --ask consults Claude on unknown cases
     governance thermal [--yes] [--set PROFILE]
     governance schedule install|remove
     governance help
@@ -52,6 +53,7 @@ pub enum Command {
     Audit,
     Schedule(ScheduleAction),
     Thermal(ThermalAction),
+    Driver { ask: bool },
     Help,
 }
 
@@ -64,6 +66,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         "audit" => Ok(Command::Audit),
         "schedule" => parse_schedule(rest).map(Command::Schedule),
         "thermal" => parse_thermal(rest).map(Command::Thermal),
+        "driver" => match rest {
+            [] => Ok(Command::Driver { ask: false }),
+            [flag] if flag == "--ask" => Ok(Command::Driver { ask: true }),
+            _ => Err("driver accepts only --ask".to_owned()),
+        },
         "help" | "-h" | "--help" => Ok(Command::Help),
         other => Err(format!("unknown command: {other}")),
     }
@@ -187,6 +194,13 @@ mod tests {
             Ok(Command::Thermal(ThermalAction::Set("balanced".into())))
         );
         assert!(parse(&args("thermal --set")).is_err());
+    }
+
+    #[test]
+    fn parses_driver_command() {
+        assert_eq!(parse(&args("driver")), Ok(Command::Driver { ask: false }));
+        assert_eq!(parse(&args("driver --ask")), Ok(Command::Driver { ask: true }));
+        assert!(parse(&args("driver --install")).is_err());
     }
 
     #[test]

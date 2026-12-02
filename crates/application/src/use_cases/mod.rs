@@ -1,3 +1,4 @@
+mod advise_driver;
 mod analyze_system;
 mod evaluate_command;
 mod record_audit;
@@ -7,6 +8,7 @@ mod tracked_analysis;
 mod tune_thermal_profile;
 mod update_system;
 
+pub use advise_driver::{AdviseDriver, DriverAdvice};
 pub use analyze_system::{AnalyzeSystem, Inspection, SourceInspection};
 pub use evaluate_command::EvaluateCommand;
 pub use record_audit::RecordAudit;

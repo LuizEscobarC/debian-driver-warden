@@ -13,6 +13,7 @@ fn main() -> ExitCode {
     let code = match cli::parse(&args) {
         Ok(Command::Analyze(options)) => controllers::analyze::run(&options),
         Ok(Command::Update(options)) => controllers::update::run(options, &args),
+        Ok(Command::Driver { ask }) => controllers::driver::run(ask),
         Ok(Command::Guard) => controllers::hooks::guard(),
         Ok(Command::Audit) => controllers::hooks::audit(),
         Ok(Command::Schedule(action)) => controllers::schedule::run(action),

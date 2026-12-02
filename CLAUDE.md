@@ -31,7 +31,8 @@ command), so rebuild before doing anything risky.
 | update drivers/system/firmware | skill `/update` (simulate → confirm → apply → reboot → `/analyze`) |
 | install/check dev tools (docker, direnv, postgres client...) | `/analyze`, then `/update`; edit `config/workstation.json` for new tools |
 | laptop hot, fans quiet or "not spinning" | `/analyze`; if `Thermal profile` warns, ask the user, then `governance thermal --yes` |
-| machine froze / crashed | `/analyze` with journal access; an `NVIDIA ACPI crash` finding: read `docs/history/2026-12-01-nvidia-acpi-freezes.md` (do **not** use `--nvidia-open` on kernel 6.12.118: it does not build) |
+| machine froze / crashed | `/analyze` with journal access; an `NVIDIA ACPI crash` finding: `governance driver`, then `governance update --apply --nvidia-acpi-patch` (do **not** use `--nvidia-open` on kernel 6.12.118: it does not build) |
+| which driver / wrong driver / driver for another machine | `governance driver`; on an unknown case follow rule 16 |
 
 Every `analyze` and `update --apply` ends by telling the user **what was fixed, what is still pending and what
 is new** on the machine (comparison with `reports/latest-snapshot.json`). Always relay that summary to the user.
@@ -63,6 +64,11 @@ is new** on the machine (comparison with `reports/latest-snapshot.json`). Always
     `config/settings-migration.jq` (incremental, idempotent), and only the user applies it (organization hook).
 15. Home tools (nvm, uv, rustup) are only **checked**: their installers are remote scripts, which rule 8 and the
     guard forbid. The report prints the install hint; the user installs them.
+16. **Unknown-case rule (whole project):** when any part of the harness meets a case its rules do not cover,
+    diagnose it, recommend to the user, and **open a contribution** (branch `unknown-case/<topic>`, domain rule
+    with tests, `docs/history/` entry, pull request). Never fix it only on this machine. See `CONTRIBUTING.md`.
+17. A change that needs a reboot is **not in effect** until the user reboots: say so first, and do not start other
+    work on a machine that is still crashing.
 
 `governance guard` (PreToolUse) blocks dangerous commands and `governance audit` (PostToolUse) appends every
 Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.json`.
@@ -71,7 +77,7 @@ Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.
 
 - Clean Architecture with horizontal slices: `domain` ← `application` ← `infrastructure` ← `presentation`.
   Cargo enforces the dependency rule; never add an inner → outer dependency. See `docs/architecture.md`.
-- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`, `workstation`, `thermal`.
+- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`, `workstation`, `thermal`, `driver`.
 - Business rules live in the domain and are unit tested there. Infrastructure only collects facts.
 - No comments in code: names carry the intent. Small functions, SOLID, OO where it fits, functional otherwise.
 - New check = new fact type implementing `Assessable` + new `Source` adapter + one line in
@@ -88,8 +94,9 @@ Community-reported problems for this GPU on Debian 13, with sources, are in
   kernel 6.8+ runs notifications in parallel. It happens with and without `modeset=1` (7 freezes on 2026-12-01
   evening with modeset off; the morning's modeset diagnosis was only an aggravating factor). The open module
   (`--nvidia-open`) does **not** build on Debian kernel 6.12.118 and left the machine without a driver once; the
-  tool now rolls back failed switches. Current mitigation: `governance update --apply --nvidia-off` (Intel only,
-  HDMI off) until a fixed driver exists. See `docs/history/2026-12-01-nvidia-acpi-freezes.md`.
+  tool now rolls back failed switches. Fix applied on 2026-12-01: a mutex around `rm_acpi_notify`
+  (`--nvidia-acpi-patch`). Fallback: `--nvidia-off` (Intel only, HDMI off). See
+  `docs/history/2026-12-01-nvidia-acpi-freezes.md`.
 - **modprobe.d precedence:** when two files define `install <module>`, modprobe runs the one from the file that sorts
   first. A plain `blacklist` does not stop Debian's `install nvidia modprobe -i nvidia-current` rule.
   `/analyze` detects crashes through `/proc/sys/kernel/tainted` (no root) and the journal (`adm` group).

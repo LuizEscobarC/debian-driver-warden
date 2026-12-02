@@ -37,6 +37,15 @@ impl Process {
         })
     }
 
+    pub fn run_in(&self, directory: &Path, program: &str, args: &[&str]) -> Option<Output> {
+        let output = Self::command(program, args).current_dir(directory).output().ok()?;
+        Some(Output {
+            success: output.status.success(),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        })
+    }
+
     pub fn text(&self, program: &str, args: &[&str]) -> String {
         self.run(program, args).map(|o| o.stdout.trim().to_owned()).unwrap_or_default()
     }

@@ -21,5 +21,7 @@ description: Read-only self-analysis of every device (PCI, USB, Intel/NVIDIA GPU
    whether to switch to the `performance` profile (more fan noise, cooler CPU). On yes run
    `./target/release/governance thermal --yes` and relay its before/after lines.
 5. If action is needed, propose `/update`. **This skill never changes the system.**
-6. If you find a new problem or a false positive/negative, propose a domain change with a unit test and
+6. For an `NVIDIA ACPI crash` or any driver question run `./target/release/governance driver` and follow its
+   recommendation. Exit code 3 means an unknown case: follow the brief it prints (rule 16 in `CLAUDE.md`).
+7. If you find a new problem or a false positive/negative, propose a domain change with a unit test and
    record the lesson in `CLAUDE.md`.

@@ -30,6 +30,7 @@ flowchart LR
 | `policy` | `Policy` with `Rule`s (`PatternRule`, `LegacyDriverRule`) producing a `Verdict` |
 | `audit` | `ToolEvent`, `AuditEntry` |
 | `scheduling` | `Schedule` (weekly calendar, delay after boot) |
+| `driver` | `DriverFacts` → `DriverDecision` (install, patch ACPI notify, keep, unknown), `AcpiNotifyPatch` (pure source transform), `ContributionBrief` for unknown cases |
 | `thermal` | `ThermalSample` (peak temperature, `FanReading`s, `PlatformProfile`), `ThermalVerdict`, `ThermalOutcome`; rule: ≥ 90°C with fans < 75% of max and a `performance` profile available |
 | `workstation` | `WorkstationProfile` (declared packages, Docker, repositories, user tools), `Workstation` fact, `SshEntry` permission policy, `DirenvSetup`/`Shell`, `GitIdentity`, `Repository` with a pinned fingerprint |
 
@@ -64,6 +65,7 @@ abstractions and never changes when a new area is added.
 | Use case | Composition |
 |---|---|
 | `TrackedAnalysis` | `AnalyzeSystem` + `SnapshotArchive`: compares the new report with the stored snapshot, then stores it |
+| `AdviseDriver` | `DriverInspector` facts → domain rules; only an unknown decision builds a `ContributionBrief` and, on request, calls the `Advisor` (Claude CLI) |
 | `TuneThermalProfile` | samples → asks through `Confirmation` only when the fans are not ramping → `PowerProfiles::activate` → samples again |
 | `RemediateSystem` | `AnalyzeSystem` before → `UpdateSystem::apply` → `AnalyzeSystem` after → `Comparison` → store |
 

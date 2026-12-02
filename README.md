@@ -29,9 +29,10 @@ cargo test --workspace
 |---|---|
 | `governance analyze [--output FILE \| --directory DIR] [--notify]` | Read-only self-analysis. Markdown report plus **what was fixed, what is still pending and what is new** since the previous analysis; exit code 0 up to date, 1 warnings, 2 failures |
 | `governance update` | Simulation: shows the plan, upgradable packages, NVIDIA driver state and firmware |
-| `governance update --apply [--firmware] [--no-nvidia] [--no-workstation] [--nvidia-open \| --nvidia-proprietary] [--nvidia-off \| --nvidia-on]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
+| `governance update --apply [--firmware] [--no-nvidia] [--no-workstation] [--nvidia-open \| --nvidia-proprietary] [--nvidia-off \| --nvidia-on] [--nvidia-acpi-patch]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
 | `governance guard` | Claude Code PreToolUse hook: blocks dangerous Bash commands (exit 2) |
 | `governance audit` | Claude Code PostToolUse hook: appends each Bash command to `.claude/logs/audit.jsonl` |
+| `governance driver [--ask]` | Identifies the right NVIDIA driver from the GPU, kernel, installed and available versions and known defects. Known cases are decided by tested rules; an unknown case prints a contribution brief and, with `--ask`, consults Claude (exit code 3) |
 | `governance thermal [--yes] [--set PROFILE]` | Measures temperature and fans for ~10 s; when the CPU reaches 90°C with the fans below 75% of their maximum and a `performance` platform profile exists, asks to switch (`powerprofilesctl set performance`) and measures again |
 | `governance schedule install\|remove` | Weekly analysis via a systemd user timer, with a desktop notification on issues |
 
@@ -93,7 +94,22 @@ The switch installs `nvidia-open-kernel-dkms` and removes `nvidia-kernel-dkms` i
 DKMS module is signed with the already enrolled MOK key, so no new enrollment is needed. On Debian kernel 6.12.118
 the open module 550.163.01 does **not** build; a failed switch is rolled back automatically.
 
-Until a fixed driver is available, the NVIDIA GPU can be turned off (Intel only; on the G15 the HDMI port goes dark
+### The fix: serialize the notifications
+
+```bash
+./target/release/governance driver                               # explains the decision for this machine
+./target/release/governance update --apply --nvidia-acpi-patch   # then reboot
+```
+
+The patch adds a mutex around `rm_acpi_notify` in the DKMS source (`nvidia/nv-acpi.c`), rebuilds and signs the
+module with the enrolled MOK key. The original file is kept as `nv-acpi.c.warden-orig`; if the build fails the
+original is restored and rebuilt. The request is remembered in `/etc/debian-driver-warden/nvidia-acpi-patch`, so a
+driver upgrade that overwrites the source gets the patch again on the next `update --apply`. It is a community
+workaround, not an NVIDIA fix.
+
+Newer packages do not help yet: `trixie-backports` 550.163.01-4 only fixes builds for kernels 6.16/6.17.
+
+Alternatively, the NVIDIA GPU can be turned off (Intel only; on the G15 the HDMI port goes dark
 because it is wired to the NVIDIA GPU):
 
 ```bash
@@ -189,7 +205,8 @@ kept, and running it twice changes nothing.
 
 ## Contributing
 
-Issues and pull requests are welcome. Keep the conventions in [CLAUDE.md](CLAUDE.md): English only, no code
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md), in particular the **unknown-case
+rule**: a case the rules do not cover is contributed back as a rule with tests. Keep the conventions in [CLAUDE.md](CLAUDE.md): English only, no code
 comments, business rules in `domain` with unit tests, `cargo build --release` without warnings and
 `cargo test --workspace` green.
 

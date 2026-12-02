@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use application::ports::ProgressLog;
 use application::use_cases::{
-    AnalyzeSystem, EvaluateCommand, Inspection, RecordAudit, RemediateSystem, ScheduleAnalysis, SourceInspection,
+    AdviseDriver, AnalyzeSystem, EvaluateCommand, Inspection, RecordAudit, RemediateSystem, ScheduleAnalysis, SourceInspection,
     TrackedAnalysis, TuneThermalProfile, UpdatePorts, UpdateSystem,
 };
 use infrastructure::thermal::{PowerProfilesCtl, ThermalSource};
@@ -11,6 +11,7 @@ use infrastructure::archive::JsonSnapshotArchive;
 use domain::policy::Policy;
 use infrastructure::audit::JsonLinesAuditLog;
 use infrastructure::clock::LocalClock;
+use infrastructure::driver::{ClaudeCliAdvisor, DebianDriverInspector};
 use infrastructure::diagnostics::{
     AlsaPipewireSource, AptSource, BluezSource, DrmXrandrSource, FwupdSource, InputDevicesSource, JournalSource,
     LspciSource, LsusbSource, MokDkmsSource, NetworkManagerSource, NvidiaSource, StorageSource, SysfsPowerSource,
@@ -95,6 +96,10 @@ pub fn update_system(log: Rc<dyn ProgressLog>) -> UpdateSystem {
         reboot: Box::new(RebootRequiredFile),
         log,
     })
+}
+
+pub fn advise_driver() -> AdviseDriver {
+    AdviseDriver::new(Box::new(DebianDriverInspector::default()), Box::new(ClaudeCliAdvisor::new(project::root())))
 }
 
 pub fn evaluate_command() -> EvaluateCommand {

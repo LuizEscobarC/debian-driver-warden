@@ -66,7 +66,41 @@ options, and a failed switch reinstalls the previous flavor. `governance update 
 Alternatives considered: a community mutex patch in `nv-acpi.c` (unofficial, must be redone on every driver
 update) and waiting for a fixed proprietary driver.
 
+### Attempt 2: turning the GPU off — applied late
+
+`--nvidia-off` was implemented and handed to the user, but it did not run; the machine froze again at 22:10. It was
+then applied at 22:27 without an immediate reboot, and the still-loaded driver froze the machine at 22:35. The boot
+of 22:36 was the first one without the NVIDIA module, and it stayed clean. Lesson (rule 17): a change that needs a
+reboot is not in effect until the reboot.
+
+### Attempt 3: newer packages — nothing to install
+
+`trixie-backports` carries 550.163.01-4~bpo13+1. Its changelog since -2 only backports build fixes for Linux 6.16
+and 6.17; there is no ACPI change and no fix for the open module's `pci_resize_resource` build error.
+
+### Fix applied: lock around `rm_acpi_notify`
+
+```c
+static DEFINE_MUTEX(warden_acpi_notify_lock);
+...
+    mutex_lock(&warden_acpi_notify_lock);
+    rm_acpi_notify(pNvAcpiObject->sp, NV_STATE_PTR(nvl), event_type);
+    mutex_unlock(&warden_acpi_notify_lock);
+```
+
+The handler runs on the `kacpi_notify` workqueue (process context) and shares one `sp` stack between calls, which is
+why two parallel notifications corrupt memory. The patched source was first built in a scratch copy (all five
+modules, exit 0), then installed through DKMS with a rollback script, signed with the enrolled MOK key, and the
+NVIDIA modules were re-enabled. Verified before reboot: the installed `nvidia-current.ko.xz` contains the lock
+symbol and is signed by the DKMS key.
+
+Pending: confirm after the reboot that the driver loads (`nvidia-smi`) and that no oops appears under normal use.
+
 ## Governance changes
+
+- `governance driver` decides the driver by rules and, for unknown cases, builds a contribution brief (rule 16).
+- `update --apply --nvidia-acpi-patch` applies the lock with rollback and reapplies it after driver upgrades.
+- `--nvidia-off` / `--nvidia-on` as the fallback.
 
 - `NvidiaFlavor` in the domain; `--nvidia-open` / `--nvidia-proprietary` switch flavors in one apt transaction.
 - `governance analyze` adds an `NVIDIA ACPI crash` failure with the fix when a crash goes through `rm_acpi_notify`.
