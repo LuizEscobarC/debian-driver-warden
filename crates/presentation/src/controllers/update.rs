@@ -12,7 +12,7 @@ use crate::{composition, markdown};
 
 const LOG_DIRECTORY: &str = "/var/log/debian-driver-warden";
 
-fn print_simulation(simulation: &Simulation, log: &dyn ProgressLog) {
+fn print_simulation(simulation: &Simulation, options: &UpdateOptions, log: &dyn ProgressLog) {
     log.step("SIMULATION: nothing will change (use --apply)");
     log.step("Plan");
     simulation.plan.steps().iter().for_each(|step| log.note(step.description()));
@@ -28,6 +28,15 @@ fn print_simulation(simulation: &Simulation, log: &dyn ProgressLog) {
         } else {
             "nvidia-driver would be installed"
         });
+        let installed = simulation.context.nvidia_flavor_installed.map_or_else(|| "none".to_owned(), |f| f.to_string());
+        log.note(&format!("kernel module: {installed}"));
+        if let Some(target) = simulation.context.flavor_switch(options) {
+            log.note(&format!(
+                "would switch to the {target}: install {}, remove {} (reboot required)",
+                target.kernel_package(),
+                target.other().kernel_package()
+            ));
+        }
     }
     let context = &simulation.context;
     if !context.missing_workstation_packages.is_empty() || !context.repositories_to_add.is_empty() {
@@ -70,7 +79,7 @@ fn simulate(options: &UpdateOptions) -> i32 {
     let use_case = composition::update_system(Rc::new(ConsoleFileLog::console()));
     match use_case.simulate(options) {
         Ok(simulation) => {
-            print_simulation(&simulation, &log);
+            print_simulation(&simulation, options, &log);
             0
         }
         Err(error) => {

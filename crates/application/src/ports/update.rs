@@ -16,6 +16,7 @@ pub trait PackageManager {
     fn refresh_indexes(&self) -> Result<(), OperationalError>;
     fn upgrade_all(&self) -> Result<(), OperationalError>;
     fn install(&self, packages: &[String]) -> Result<(), OperationalError>;
+    fn replace(&self, install: &[String], remove: &[String]) -> Result<(), OperationalError>;
 }
 
 pub trait DkmsModules {

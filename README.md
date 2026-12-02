@@ -29,7 +29,7 @@ cargo test --workspace
 |---|---|
 | `governance analyze [--output FILE \| --directory DIR] [--notify]` | Read-only self-analysis. Markdown report plus **what was fixed, what is still pending and what is new** since the previous analysis; exit code 0 up to date, 1 warnings, 2 failures |
 | `governance update` | Simulation: shows the plan, upgradable packages, NVIDIA driver state and firmware |
-| `governance update --apply [--firmware] [--no-nvidia] [--no-workstation]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
+| `governance update --apply [--firmware] [--no-nvidia] [--no-workstation] [--nvidia-open \| --nvidia-proprietary]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
 | `governance guard` | Claude Code PreToolUse hook: blocks dangerous Bash commands (exit 2) |
 | `governance audit` | Claude Code PostToolUse hook: appends each Bash command to `.claude/logs/audit.jsonl` |
 | `governance thermal [--yes] [--set PROFILE]` | Measures temperature and fans for ~10 s; when the CPU reaches 90°C with the fans below 75% of their maximum and a `performance` platform profile exists, asks to switch (`powerprofilesctl set performance`) and measures again |
@@ -76,6 +76,21 @@ Compared with the analysis of 2026-12-01 14:40:
 `update --apply` diagnoses before and after applying and prints the same summary under
 **What was fixed on this machine**. Fixes that need a reboot (a new driver, an enrolled MOK key) show up as fixed
 in the first `governance analyze` after rebooting. The same section is added to the Markdown report.
+
+## NVIDIA driver crashes on ACPI notifications
+
+Since kernel 6.8 the kernel dispatches ACPI notifications in parallel, and the proprietary NVIDIA module's
+`rm_acpi_notify` is not reentrant: on laptops whose firmware sends GPU power notifications (observed on the Dell
+G15 5530 with driver 550), it corrupts memory and the desktop freezes while the mouse cursor still moves.
+`governance analyze` recognizes the crash and recommends the open kernel module, same driver version, from Debian:
+
+```bash
+./target/release/governance update --apply --nvidia-open        # switch, then reboot
+./target/release/governance update --apply --nvidia-proprietary # switch back
+```
+
+The switch installs `nvidia-open-kernel-dkms` and removes `nvidia-kernel-dkms` in one apt transaction; the
+DKMS module is signed with the already enrolled MOK key, so no new enrollment is needed.
 
 ## Cooling: fans that do not ramp up
 

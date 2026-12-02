@@ -61,7 +61,7 @@ impl UpdateSystem {
         let mut unavailable = Vec::new();
         for step in UpdatePlan::build(&context, options).steps() {
             self.ports.log.step(step.description());
-            self.run(*step, &context, &mut outcome, &mut unavailable)?;
+            self.run(*step, &context, options, &mut outcome, &mut unavailable)?;
         }
         if self.ports.reboot.reboot_pending() {
             outcome.require_reboot();
@@ -102,6 +102,7 @@ impl UpdateSystem {
         &self,
         step: Step,
         context: &UpdateContext,
+        options: &UpdateOptions,
         outcome: &mut UpdateOutcome,
         unavailable: &mut Vec<String>,
     ) -> Result<(), OperationalError> {
@@ -120,7 +121,19 @@ impl UpdateSystem {
             },
             Step::RefreshIndexes => self.ports.packages.refresh_indexes()?,
             Step::UpgradePackages => self.ports.packages.upgrade_all()?,
-            Step::InstallNvidiaDriver => self.ports.packages.install(&context.nvidia_driver_packages())?,
+            Step::SwitchNvidiaFlavor => {
+                if let Some(target) = context.flavor_switch(options) {
+                    self.ports.packages.replace(
+                        &[target.kernel_package().to_owned()],
+                        &[target.other().kernel_package().to_owned()],
+                    )?;
+                    log.note(&format!("now using the NVIDIA {target}; reboot to load it"));
+                    outcome.require_reboot();
+                }
+            }
+            Step::InstallNvidiaDriver => {
+                self.ports.packages.install(&context.nvidia_driver_packages(context.target_flavor(options)))?
+            }
             Step::RebuildModules => match self.ports.modules.rebuild() {
                 Ok(modules) => modules.iter().for_each(|m| log.note(m)),
                 Err(error) => log.alert(&format!("DKMS returned an error: {error}")),

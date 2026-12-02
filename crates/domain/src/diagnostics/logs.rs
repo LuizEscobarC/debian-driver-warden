@@ -89,6 +89,10 @@ impl Crashes {
             .count()
     }
 
+    fn in_acpi_notify(&self) -> bool {
+        self.0.iter().any(|l| l.contains("rm_acpi_notify"))
+    }
+
     fn involve_nvidia(&self) -> bool {
         self.0.iter().any(|l| NVIDIA_MARKERS.iter().any(|m| l.contains(m)))
     }
@@ -143,6 +147,14 @@ impl Journal {
                 "Kernel crashes",
                 format!("{} crash(es)/lockup(s) in the {label}{culprit} (see details)", crashes.count()),
             ));
+            if crashes.in_acpi_notify() {
+                assessment.add(Finding::failure(
+                    "NVIDIA ACPI crash",
+                    format!(
+                        "The NVIDIA driver crashed handling firmware ACPI notifications in the {label} (known bug: kernel 6.8+ runs them in parallel). Switch to the open kernel module: `governance update --apply --nvidia-open`"
+                    ),
+                ));
+            }
         }
     }
 
@@ -245,6 +257,8 @@ mod tests {
         assert!(crashes.message().starts_with('3'));
         assert!(crashes.message().contains("NVIDIA"));
         assert_eq!(finding(&assessment, "Last shutdown").map(Finding::severity), Some(Severity::Warning));
+        let advice = finding(&assessment, "NVIDIA ACPI crash").expect("acpi advice");
+        assert!(advice.message().contains("--nvidia-open"));
     }
 
     #[test]

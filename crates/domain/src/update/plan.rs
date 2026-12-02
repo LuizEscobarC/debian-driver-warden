@@ -1,4 +1,5 @@
 use super::Step;
+use crate::shared::NvidiaFlavor;
 use crate::workstation::Repository;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -7,11 +8,12 @@ pub struct UpdateOptions {
     pub flash_firmware: bool,
     pub include_nvidia: bool,
     pub include_workstation: bool,
+    pub nvidia_flavor: Option<NvidiaFlavor>,
 }
 
 impl Default for UpdateOptions {
     fn default() -> Self {
-        Self { apply: false, flash_firmware: false, include_nvidia: true, include_workstation: true }
+        Self { apply: false, flash_firmware: false, include_nvidia: true, include_workstation: true, nvidia_flavor: None }
     }
 }
 
@@ -20,6 +22,7 @@ pub struct UpdateContext {
     pub kernel: String,
     pub nvidia_gpu_present: bool,
     pub nvidia_driver_installed: bool,
+    pub nvidia_flavor_installed: Option<NvidiaFlavor>,
     pub repositories_lack_non_free: bool,
     pub secure_boot_enabled: bool,
     pub on_ac: bool,
@@ -30,11 +33,20 @@ pub struct UpdateContext {
 }
 
 impl UpdateContext {
-    pub fn nvidia_driver_packages(&self) -> Vec<String> {
+    pub fn target_flavor(&self, options: &UpdateOptions) -> NvidiaFlavor {
+        options.nvidia_flavor.or(self.nvidia_flavor_installed).unwrap_or(NvidiaFlavor::Proprietary)
+    }
+
+    pub fn flavor_switch(&self, options: &UpdateOptions) -> Option<NvidiaFlavor> {
+        let target = options.nvidia_flavor?;
+        (self.nvidia_flavor_installed != Some(target)).then_some(target)
+    }
+
+    pub fn nvidia_driver_packages(&self, flavor: NvidiaFlavor) -> Vec<String> {
         vec![
             "linux-headers-amd64".to_owned(),
             format!("linux-headers-{}", self.kernel),
-            "nvidia-kernel-dkms".to_owned(),
+            flavor.kernel_package().to_owned(),
             "nvidia-driver".to_owned(),
             "firmware-misc-nonfree".to_owned(),
         ]
@@ -61,6 +73,9 @@ impl UpdatePlan {
             steps.push(Step::InstallWorkstationPackages);
         }
         if options.include_nvidia && context.nvidia_gpu_present {
+            if context.flavor_switch(options).is_some() {
+                steps.push(Step::SwitchNvidiaFlavor);
+            }
             steps.extend([Step::InstallNvidiaDriver, Step::RebuildModules]);
         }
         if context.secure_boot_enabled {
@@ -139,6 +154,7 @@ mod tests {
             kernel: "6.12.118+deb13-amd64".into(),
             nvidia_gpu_present: true,
             nvidia_driver_installed: true,
+            nvidia_flavor_installed: Some(NvidiaFlavor::Proprietary),
             repositories_lack_non_free: false,
             secure_boot_enabled: true,
             on_ac: false,
@@ -196,6 +212,28 @@ mod tests {
         assert!(position(Step::UpgradePackages) < position(Step::InstallWorkstationPackages));
         assert!(plan.steps().contains(&Step::FixSshPermissions));
         assert!(plan.steps().contains(&Step::HookDirenv));
+    }
+
+    #[test]
+    fn switching_to_the_open_module_happens_before_installing_the_driver() {
+        let options = UpdateOptions { nvidia_flavor: Some(NvidiaFlavor::Open), ..UpdateOptions::default() };
+        let plan = UpdatePlan::build(&context(), &options);
+        let position = |step| plan.steps().iter().position(|s| *s == step).expect("step present");
+        assert!(position(Step::SwitchNvidiaFlavor) < position(Step::InstallNvidiaDriver));
+        assert!(context().nvidia_driver_packages(context().target_flavor(&options)).contains(&"nvidia-open-kernel-dkms".to_owned()));
+    }
+
+    #[test]
+    fn no_switch_when_the_flavor_is_already_installed() {
+        let options = UpdateOptions { nvidia_flavor: Some(NvidiaFlavor::Proprietary), ..UpdateOptions::default() };
+        assert!(!UpdatePlan::build(&context(), &options).steps().contains(&Step::SwitchNvidiaFlavor));
+        assert!(!UpdatePlan::build(&context(), &UpdateOptions::default()).steps().contains(&Step::SwitchNvidiaFlavor));
+    }
+
+    #[test]
+    fn keeps_the_installed_flavor_when_none_is_requested() {
+        let open = UpdateContext { nvidia_flavor_installed: Some(NvidiaFlavor::Open), ..context() };
+        assert_eq!(open.target_flavor(&UpdateOptions::default()), NvidiaFlavor::Open);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use domain::shared::NvidiaFlavor;
 use domain::update::UpdateOptions;
 
 pub const USAGE: &str = "governance — driver, firmware and update governance for Debian 13
@@ -7,6 +8,7 @@ pub const USAGE: &str = "governance — driver, firmware and update governance f
 USAGE:
     governance analyze [--output FILE | --directory DIR] [--notify]
     governance update [--apply] [--firmware] [--no-nvidia] [--no-workstation]
+                      [--nvidia-open | --nvidia-proprietary]
     governance guard        PreToolUse hook (reads the Claude Code JSON event on stdin)
     governance audit        PostToolUse hook (reads the Claude Code JSON event on stdin)
     governance thermal [--yes] [--set PROFILE]
@@ -90,6 +92,8 @@ fn parse_update(args: &[String]) -> Result<UpdateOptions, String> {
         "--firmware" => Ok(UpdateOptions { flash_firmware: true, ..options }),
         "--no-nvidia" => Ok(UpdateOptions { include_nvidia: false, ..options }),
         "--no-workstation" => Ok(UpdateOptions { include_workstation: false, ..options }),
+        "--nvidia-open" => Ok(UpdateOptions { nvidia_flavor: Some(NvidiaFlavor::Open), ..options }),
+        "--nvidia-proprietary" => Ok(UpdateOptions { nvidia_flavor: Some(NvidiaFlavor::Proprietary), ..options }),
         other => Err(format!("unknown option for update: {other}")),
     })
 }
@@ -143,9 +147,16 @@ mod tests {
                 apply: true,
                 flash_firmware: true,
                 include_nvidia: false,
-                include_workstation: false
+                include_workstation: false,
+                nvidia_flavor: None
             }))
         );
+    }
+
+    #[test]
+    fn parses_nvidia_flavor_switch() {
+        let Ok(Command::Update(options)) = parse(&args("update --apply --nvidia-open")) else { panic!("update") };
+        assert_eq!(options.nvidia_flavor, Some(NvidiaFlavor::Open));
     }
 
     #[test]

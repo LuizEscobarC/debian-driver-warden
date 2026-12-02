@@ -1,0 +1,58 @@
+# 2026-12-01 (evening) — Repeated freezes: NVIDIA ACPI notify crash, root cause
+
+## Symptom
+
+From 18:51 on the laptop froze again and again (keyboard, windows and clicks frozen, mouse cursor still moving)
+and had to be powered off: 7 unclean boots in about two hours, some of them 4–10 seconds after power-on.
+
+## Evidence
+
+Every frozen boot has the same kernel trace, with `nvidia-drm modeset` **disabled** and in both the `balanced`
+and `performance` platform profiles:
+
+```
+BUG: kernel NULL pointer dereference / unable to handle page fault
+ vfree / _nv047303rm / _nv045319rm / _nv047280rm / _nv014163rm / _nv045458rm
+ rm_acpi_notify [nvidia]
+ acpi_ev_notify_dispatch
+ acpi_os_execute_deferred      (workqueue kacpi_notify)
+```
+
+| Boot | Duration | Oops in `rm_acpi_notify` | Clean shutdown |
+|---|---|---|---|
+| 14:51 → 18:55 | 4 h (oops at 18:51) | yes | no |
+| 19:04, 19:13 | ~2.5 min each | yes (10 s after boot) | no |
+| 20:52, 21:03 | 0.5–5 min | yes (4 s after boot) | no |
+
+## Root cause
+
+Since kernel 6.8 ACPI notify handlers run in parallel. The proprietary module's `rm_acpi_notify` is not reentrant,
+so two firmware notifications arriving together (the Dell firmware sends GPU power-limit notifications) corrupt the
+driver's memory. The cursor keeps moving because it is a hardware sprite; the compositor and input handling stop.
+
+The morning's conclusion — `nvidia-drm modeset=1` caused the freeze — was a coincidence of timing. Modeset made the
+crash more frequent at most; removing it did not fix it.
+
+Community reports with the same trace and the same laptop model:
+[NVIDIA forum (580.178.04, parallel ACPI handlers)](https://forums.developer.nvidia.com/t/580-178-04-oops-in-rm-acpi-notify-on-kernel-6-8-acpi-notify-handlers-now-run-in-parallel-crash-on-every-boot-on-battery/385856),
+[Fedora, Dell G15 5530](https://discussion.fedoraproject.org/t/after-installing-nvidia-drivers-fedora-randomly-freezes-and/142833),
+[Arch, open module fixed it](https://bbs.archlinux.org/viewtopic.php?id=293400),
+[NVIDIA forum, 550 freezes](https://forums.developer.nvidia.com/t/series-550-freezes-laptop/284772/20).
+
+## Fix
+
+Switch to the open kernel module, same version 550.163.01 from Debian (`nvidia-open-kernel-dkms`), signed with the
+already enrolled MOK key:
+
+```bash
+./target/release/governance update --apply --nvidia-open
+```
+
+Alternatives considered: a community mutex patch in `nv-acpi.c` (unofficial, must be redone on every driver
+update) and waiting for a fixed proprietary driver.
+
+## Governance changes
+
+- `NvidiaFlavor` in the domain; `--nvidia-open` / `--nvidia-proprietary` switch flavors in one apt transaction.
+- `governance analyze` adds an `NVIDIA ACPI crash` failure with the fix when a crash goes through `rm_acpi_notify`.
+- `CLAUDE.md` corrected: modeset is no longer described as the root cause.

@@ -83,9 +83,11 @@ Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.
 Community-reported problems for this GPU on Debian 13, with sources, are in
 `docs/community-rtx3050-debian13.md`. Read it before diagnosing video, HDMI, suspend or GPU performance.
 
-- **Laptop freezes (frozen screen, no response, only the power button works):** look for an `Oops` in
-  `rm_acpi_notify [nvidia]` followed by `soft lockup`. Cause: `nvidia-drm modeset=1` with driver 550.
-  Fix: remove the file from `/etc/modprobe.d/`, run `update-initramfs -u`, reboot.
+- **Laptop freezes (frozen screen, cursor still moves, only the power button works):** look for an `Oops` in
+  `rm_acpi_notify [nvidia]`. Root cause: the proprietary module's ACPI notify handler is not reentrant and
+  kernel 6.8+ runs notifications in parallel. It happens with and without `modeset=1` (7 freezes on 2026-12-01
+  evening with modeset off; the morning's modeset diagnosis was only an aggravating factor). Fix:
+  `governance update --apply --nvidia-open`, then reboot. See `docs/history/2026-12-01-nvidia-acpi-freezes.md`.
   `/analyze` detects crashes through `/proc/sys/kernel/tainted` (no root) and the journal (`adm` group).
 - **Reading logs as root:** `pkexec` works (graphical prompt). For the boot that froze use
   `journalctl -b -1 -k`. The user is in the `adm` group since 2026-12-01 (effective after a new login;

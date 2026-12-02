@@ -39,6 +39,14 @@ impl PackageManager for AptPackageManager {
         self.apt(&["-y", "-o", "Dpkg::Options::=--force-confold", "full-upgrade"])
     }
 
+    fn replace(&self, install: &[String], remove: &[String]) -> Result<(), OperationalError> {
+        let removals: Vec<String> = remove.iter().map(|package| format!("{package}-")).collect();
+        let mut args = vec!["-y", "install"];
+        args.extend(install.iter().map(String::as_str));
+        args.extend(removals.iter().map(String::as_str));
+        self.apt(&args)
+    }
+
     fn install(&self, packages: &[String]) -> Result<(), OperationalError> {
         let mut args = vec!["-y", "install"];
         args.extend(packages.iter().map(String::as_str));
