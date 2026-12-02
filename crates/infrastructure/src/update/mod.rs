@@ -1,3 +1,4 @@
+mod acpi_patcher;
 mod apt;
 mod dkms;
 mod fwupd;
@@ -8,6 +9,7 @@ mod nvidia_switch;
 mod reboot;
 mod repositories;
 
+pub use acpi_patcher::{DkmsAcpiPatcher, acpi_patch_applied, acpi_patch_requested};
 pub use apt::AptPackageManager;
 pub use dkms::DkmsCli;
 pub use fwupd::FwupdUpdater;

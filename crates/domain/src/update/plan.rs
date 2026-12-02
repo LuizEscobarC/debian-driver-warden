@@ -16,6 +16,7 @@ pub struct UpdateOptions {
     pub include_workstation: bool,
     pub nvidia_flavor: Option<NvidiaFlavor>,
     pub nvidia_toggle: Option<NvidiaToggle>,
+    pub nvidia_acpi_patch: bool,
 }
 
 impl Default for UpdateOptions {
@@ -27,6 +28,7 @@ impl Default for UpdateOptions {
             include_workstation: true,
             nvidia_flavor: None,
             nvidia_toggle: None,
+            nvidia_acpi_patch: false,
         }
     }
 }
@@ -39,6 +41,8 @@ pub struct UpdateContext {
     pub nvidia_flavor_installed: Option<NvidiaFlavor>,
     pub nvidia_flavor_broken: Option<NvidiaFlavor>,
     pub nvidia_disabled: bool,
+    pub nvidia_acpi_patch_requested: bool,
+    pub nvidia_acpi_patch_applied: bool,
     pub repositories_lack_non_free: bool,
     pub secure_boot_enabled: bool,
     pub on_ac: bool,
@@ -76,6 +80,12 @@ impl UpdateContext {
             Some(NvidiaToggle::Enable) => true,
             None => !self.nvidia_disabled,
         }
+    }
+
+    pub fn needs_acpi_patch(&self, options: &UpdateOptions) -> bool {
+        (options.nvidia_acpi_patch || self.nvidia_acpi_patch_requested)
+            && !self.nvidia_acpi_patch_applied
+            && self.target_flavor(options) == NvidiaFlavor::Proprietary
     }
 
     pub fn flavor_to_restore_on_failure(&self, target: NvidiaFlavor) -> Option<NvidiaFlavor> {
@@ -119,7 +129,11 @@ impl UpdatePlan {
             steps.push(Step::InstallWorkstationPackages);
         }
         if nvidia {
-            steps.extend([Step::InstallNvidiaDriver, Step::RebuildModules]);
+            steps.push(Step::InstallNvidiaDriver);
+            if context.needs_acpi_patch(options) {
+                steps.push(Step::PatchNvidiaAcpiNotify);
+            }
+            steps.push(Step::RebuildModules);
         }
         if context.nvidia_gpu_present {
             steps.extend(context.nvidia_toggle_step(options));
@@ -203,6 +217,8 @@ mod tests {
             nvidia_flavor_installed: Some(NvidiaFlavor::Proprietary),
             nvidia_flavor_broken: None,
             nvidia_disabled: false,
+            nvidia_acpi_patch_requested: false,
+            nvidia_acpi_patch_applied: false,
             repositories_lack_non_free: false,
             secure_boot_enabled: true,
             on_ac: false,
@@ -289,6 +305,24 @@ mod tests {
     fn a_failed_switch_restores_the_flavor_that_worked() {
         assert_eq!(context().flavor_to_restore_on_failure(NvidiaFlavor::Open), Some(NvidiaFlavor::Proprietary));
         assert_eq!(context().flavor_to_restore_on_failure(NvidiaFlavor::Proprietary), None);
+    }
+
+    #[test]
+    fn the_acpi_patch_runs_after_the_driver_install_when_requested() {
+        let options = UpdateOptions { nvidia_acpi_patch: true, ..UpdateOptions::default() };
+        let plan = UpdatePlan::build(&context(), &options);
+        let position = |step| plan.steps().iter().position(|s| *s == step).expect("step present");
+        assert!(position(Step::InstallNvidiaDriver) < position(Step::PatchNvidiaAcpiNotify));
+        assert!(position(Step::PatchNvidiaAcpiNotify) < position(Step::RebuildModules));
+    }
+
+    #[test]
+    fn a_requested_patch_is_reapplied_after_a_driver_upgrade_and_skipped_once_applied() {
+        let wiped = UpdateContext { nvidia_acpi_patch_requested: true, ..context() };
+        assert!(UpdatePlan::build(&wiped, &UpdateOptions::default()).steps().contains(&Step::PatchNvidiaAcpiNotify));
+        let applied = UpdateContext { nvidia_acpi_patch_applied: true, ..wiped };
+        assert!(!UpdatePlan::build(&applied, &UpdateOptions::default()).steps().contains(&Step::PatchNvidiaAcpiNotify));
+        assert!(!UpdatePlan::build(&context(), &UpdateOptions::default()).steps().contains(&Step::PatchNvidiaAcpiNotify));
     }
 
     #[test]

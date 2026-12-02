@@ -82,6 +82,8 @@ impl UpdateInspector for DebianUpdateInspector {
             nvidia_flavor_installed: self.installed_flavor(),
             nvidia_flavor_broken: self.broken_flavor(),
             nvidia_disabled: super::nvidia_disabled(),
+            nvidia_acpi_patch_requested: super::acpi_patch_requested(),
+            nvidia_acpi_patch_applied: super::acpi_patch_applied(),
             repositories_lack_non_free: Self::lacks_non_free(&files::read(SOURCES_LIST).unwrap_or_default()),
             secure_boot_enabled: self.process.text("mokutil", &["--sb-state"]).contains("enabled"),
             on_ac: Self::on_ac(),

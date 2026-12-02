@@ -9,6 +9,7 @@ USAGE:
     governance analyze [--output FILE | --directory DIR] [--notify]
     governance update [--apply] [--firmware] [--no-nvidia] [--no-workstation]
                       [--nvidia-open | --nvidia-proprietary] [--nvidia-off | --nvidia-on]
+                      [--nvidia-acpi-patch]
     governance guard        PreToolUse hook (reads the Claude Code JSON event on stdin)
     governance audit        PostToolUse hook (reads the Claude Code JSON event on stdin)
     governance thermal [--yes] [--set PROFILE]
@@ -94,6 +95,7 @@ fn parse_update(args: &[String]) -> Result<UpdateOptions, String> {
         "--no-workstation" => Ok(UpdateOptions { include_workstation: false, ..options }),
         "--nvidia-open" => Ok(UpdateOptions { nvidia_flavor: Some(NvidiaFlavor::Open), ..options }),
         "--nvidia-proprietary" => Ok(UpdateOptions { nvidia_flavor: Some(NvidiaFlavor::Proprietary), ..options }),
+        "--nvidia-acpi-patch" => Ok(UpdateOptions { nvidia_acpi_patch: true, ..options }),
         "--nvidia-off" => Ok(UpdateOptions { nvidia_toggle: Some(NvidiaToggle::Disable), ..options }),
         "--nvidia-on" => Ok(UpdateOptions { nvidia_toggle: Some(NvidiaToggle::Enable), ..options }),
         other => Err(format!("unknown option for update: {other}")),
@@ -151,7 +153,8 @@ mod tests {
                 include_nvidia: false,
                 include_workstation: false,
                 nvidia_flavor: None,
-                nvidia_toggle: None
+                nvidia_toggle: None,
+                nvidia_acpi_patch: false
             }))
         );
     }

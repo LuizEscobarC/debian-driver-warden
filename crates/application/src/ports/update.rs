@@ -42,6 +42,10 @@ pub trait HomeMaintenance {
     fn hook_direnv(&self) -> Result<String, OperationalError>;
 }
 
+pub trait DriverPatcher {
+    fn serialize_acpi_notify(&self) -> Result<Vec<String>, OperationalError>;
+}
+
 pub trait NvidiaSwitch {
     fn disable(&self) -> Result<Vec<String>, OperationalError>;
     fn enable(&self) -> Result<Vec<String>, OperationalError>;

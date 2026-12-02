@@ -6,8 +6,8 @@ use domain::update::{Step, UpdateContext, UpdateOptions, UpdateOutcome, UpdatePl
 
 use crate::OperationalError;
 use crate::ports::{
-    DebianRepositories, DkmsModules, FirmwareUpdater, HomeMaintenance, MokEnroller, NvidiaSwitch, PackageManager,
-    ProgressLog, RebootIndicator, RepositoryRegistrar, UpdateInspector,
+    DebianRepositories, DkmsModules, DriverPatcher, FirmwareUpdater, HomeMaintenance, MokEnroller, NvidiaSwitch,
+    PackageManager, ProgressLog, RebootIndicator, RepositoryRegistrar, UpdateInspector,
 };
 
 pub struct UpdatePorts {
@@ -16,6 +16,7 @@ pub struct UpdatePorts {
     pub third_party: Box<dyn RepositoryRegistrar>,
     pub home: Box<dyn HomeMaintenance>,
     pub gpu: Box<dyn NvidiaSwitch>,
+    pub patcher: Box<dyn DriverPatcher>,
     pub packages: Box<dyn PackageManager>,
     pub modules: Box<dyn DkmsModules>,
     pub mok: Box<dyn MokEnroller>,
@@ -147,6 +148,10 @@ impl UpdateSystem {
             },
             Step::RefreshIndexes => self.ports.packages.refresh_indexes()?,
             Step::UpgradePackages => self.ports.packages.upgrade_all()?,
+            Step::PatchNvidiaAcpiNotify => {
+                self.ports.patcher.serialize_acpi_notify()?.iter().for_each(|line| log.note(line));
+                outcome.require_reboot();
+            }
             Step::DisableNvidia => {
                 self.ports.gpu.disable()?.iter().for_each(|line| log.note(line));
                 outcome.require_reboot();
