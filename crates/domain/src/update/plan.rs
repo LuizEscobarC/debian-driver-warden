@@ -23,6 +23,7 @@ pub struct UpdateContext {
     pub nvidia_gpu_present: bool,
     pub nvidia_driver_installed: bool,
     pub nvidia_flavor_installed: Option<NvidiaFlavor>,
+    pub nvidia_flavor_broken: Option<NvidiaFlavor>,
     pub repositories_lack_non_free: bool,
     pub secure_boot_enabled: bool,
     pub on_ac: bool,
@@ -34,12 +35,20 @@ pub struct UpdateContext {
 
 impl UpdateContext {
     pub fn target_flavor(&self, options: &UpdateOptions) -> NvidiaFlavor {
-        options.nvidia_flavor.or(self.nvidia_flavor_installed).unwrap_or(NvidiaFlavor::Proprietary)
+        options
+            .nvidia_flavor
+            .or(self.nvidia_flavor_installed)
+            .or(self.nvidia_flavor_broken.map(NvidiaFlavor::other))
+            .unwrap_or(NvidiaFlavor::Proprietary)
     }
 
     pub fn flavor_switch(&self, options: &UpdateOptions) -> Option<NvidiaFlavor> {
-        let target = options.nvidia_flavor?;
-        (self.nvidia_flavor_installed != Some(target)).then_some(target)
+        let target = options.nvidia_flavor.or(self.nvidia_flavor_broken.map(NvidiaFlavor::other))?;
+        (self.nvidia_flavor_installed != Some(target) || self.nvidia_flavor_broken.is_some()).then_some(target)
+    }
+
+    pub fn flavor_to_restore_on_failure(&self, target: NvidiaFlavor) -> Option<NvidiaFlavor> {
+        self.nvidia_flavor_installed.filter(|installed| *installed != target)
     }
 
     pub fn nvidia_driver_packages(&self, flavor: NvidiaFlavor) -> Vec<String> {
@@ -68,14 +77,16 @@ impl UpdatePlan {
         if workstation && !context.repositories_to_add.is_empty() {
             steps.push(Step::AddThirdPartyRepositories);
         }
-        steps.extend([Step::RefreshIndexes, Step::UpgradePackages]);
+        steps.push(Step::RefreshIndexes);
+        let switching = options.include_nvidia && context.nvidia_gpu_present && context.flavor_switch(options).is_some();
+        if switching {
+            steps.push(Step::SwitchNvidiaFlavor);
+        }
+        steps.push(Step::UpgradePackages);
         if workstation && !context.missing_workstation_packages.is_empty() {
             steps.push(Step::InstallWorkstationPackages);
         }
         if options.include_nvidia && context.nvidia_gpu_present {
-            if context.flavor_switch(options).is_some() {
-                steps.push(Step::SwitchNvidiaFlavor);
-            }
             steps.extend([Step::InstallNvidiaDriver, Step::RebuildModules]);
         }
         if context.secure_boot_enabled {
@@ -155,6 +166,7 @@ mod tests {
             nvidia_gpu_present: true,
             nvidia_driver_installed: true,
             nvidia_flavor_installed: Some(NvidiaFlavor::Proprietary),
+            nvidia_flavor_broken: None,
             repositories_lack_non_free: false,
             secure_boot_enabled: true,
             on_ac: false,
@@ -221,6 +233,26 @@ mod tests {
         let position = |step| plan.steps().iter().position(|s| *s == step).expect("step present");
         assert!(position(Step::SwitchNvidiaFlavor) < position(Step::InstallNvidiaDriver));
         assert!(context().nvidia_driver_packages(context().target_flavor(&options)).contains(&"nvidia-open-kernel-dkms".to_owned()));
+    }
+
+    #[test]
+    fn a_half_installed_flavor_is_repaired_first_even_without_options() {
+        let broken = UpdateContext {
+            nvidia_flavor_installed: None,
+            nvidia_flavor_broken: Some(NvidiaFlavor::Open),
+            ..context()
+        };
+        let plan = UpdatePlan::build(&broken, &UpdateOptions::default());
+        let position = |step| plan.steps().iter().position(|s| *s == step).expect("step present");
+        assert!(position(Step::SwitchNvidiaFlavor) < position(Step::UpgradePackages));
+        assert_eq!(broken.flavor_switch(&UpdateOptions::default()), Some(NvidiaFlavor::Proprietary));
+        assert_eq!(broken.target_flavor(&UpdateOptions::default()), NvidiaFlavor::Proprietary);
+    }
+
+    #[test]
+    fn a_failed_switch_restores_the_flavor_that_worked() {
+        assert_eq!(context().flavor_to_restore_on_failure(NvidiaFlavor::Open), Some(NvidiaFlavor::Proprietary));
+        assert_eq!(context().flavor_to_restore_on_failure(NvidiaFlavor::Proprietary), None);
     }
 
     #[test]

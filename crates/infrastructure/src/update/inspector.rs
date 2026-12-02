@@ -43,11 +43,18 @@ impl DebianUpdateInspector {
             .any(|line| line.starts_with("deb ") && line.contains("debian") && line.ends_with(" main non-free-firmware"))
     }
 
+    fn status(&self, flavor: NvidiaFlavor) -> String {
+        self.process.text("dpkg-query", &["-W", "-f=${db:Status-Abbrev}", flavor.kernel_package()])
+    }
+
     fn installed_flavor(&self) -> Option<NvidiaFlavor> {
+        [NvidiaFlavor::Open, NvidiaFlavor::Proprietary].into_iter().find(|flavor| self.status(*flavor).starts_with("ii"))
+    }
+
+    fn broken_flavor(&self) -> Option<NvidiaFlavor> {
         [NvidiaFlavor::Open, NvidiaFlavor::Proprietary].into_iter().find(|flavor| {
-            self.process
-                .text("dpkg-query", &["-W", "-f=${db:Status-Abbrev}", flavor.kernel_package()])
-                .starts_with("ii")
+            let status = self.status(*flavor);
+            status.starts_with('i') && !status.starts_with("ii")
         })
     }
 
@@ -73,6 +80,7 @@ impl UpdateInspector for DebianUpdateInspector {
             nvidia_gpu_present: NvidiaSource::default().has_gpu(),
             nvidia_driver_installed: self.process.succeeds("dpkg", &["-s", "nvidia-driver"]),
             nvidia_flavor_installed: self.installed_flavor(),
+            nvidia_flavor_broken: self.broken_flavor(),
             repositories_lack_non_free: Self::lacks_non_free(&files::read(SOURCES_LIST).unwrap_or_default()),
             secure_boot_enabled: self.process.text("mokutil", &["--sb-state"]).contains("enabled"),
             on_ac: Self::on_ac(),

@@ -1,6 +1,7 @@
 use std::fmt;
 use std::rc::Rc;
 
+use domain::shared::NvidiaFlavor;
 use domain::update::{Step, UpdateContext, UpdateOptions, UpdateOutcome, UpdatePlan};
 
 use crate::OperationalError;
@@ -98,6 +99,30 @@ impl UpdateSystem {
         self.ports.packages.install(&installable)
     }
 
+    fn swap(&self, install: NvidiaFlavor, remove: NvidiaFlavor) -> Result<(), OperationalError> {
+        self.ports
+            .packages
+            .replace(&[install.kernel_package().to_owned()], &[remove.kernel_package().to_owned()])
+    }
+
+    fn switch_flavor(&self, target: NvidiaFlavor, context: &UpdateContext) -> Result<(), OperationalError> {
+        let Err(error) = self.swap(target, target.other()) else {
+            return Ok(());
+        };
+        let Some(previous) = context.flavor_to_restore_on_failure(target) else {
+            return Err(error);
+        };
+        self.ports.log.alert(&format!("The NVIDIA {target} failed to install ({error}); restoring the {previous}"));
+        match self.swap(previous, target) {
+            Ok(()) => Err(OperationalError::new(format!(
+                "the NVIDIA {target} could not be installed; the {previous} was restored, the machine is safe to reboot"
+            ))),
+            Err(rollback) => Err(OperationalError::new(format!(
+                "the NVIDIA {target} failed ({error}) and restoring the {previous} also failed ({rollback}): do NOT reboot, run `governance update --apply --nvidia-proprietary`"
+            ))),
+        }
+    }
+
     fn run(
         &self,
         step: Step,
@@ -123,10 +148,7 @@ impl UpdateSystem {
             Step::UpgradePackages => self.ports.packages.upgrade_all()?,
             Step::SwitchNvidiaFlavor => {
                 if let Some(target) = context.flavor_switch(options) {
-                    self.ports.packages.replace(
-                        &[target.kernel_package().to_owned()],
-                        &[target.other().kernel_package().to_owned()],
-                    )?;
+                    self.switch_flavor(target, context)?;
                     log.note(&format!("now using the NVIDIA {target}; reboot to load it"));
                     outcome.require_reboot();
                 }
