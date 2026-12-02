@@ -41,12 +41,7 @@ Community reports with the same trace and the same laptop model:
 
 ## Fix
 
-Switch to the open kernel module, same version 550.163.01 from Debian (`nvidia-open-kernel-dkms`), signed with the
-already enrolled MOK key:
-
-```bash
-./target/release/governance update --apply --nvidia-open
-```
+Still open. The community-recommended route (the open kernel module) does not build on this kernel, see below.
 
 ### Attempt 1: open kernel module — failed to build
 

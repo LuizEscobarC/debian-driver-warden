@@ -31,7 +31,7 @@ command), so rebuild before doing anything risky.
 | update drivers/system/firmware | skill `/update` (simulate → confirm → apply → reboot → `/analyze`) |
 | install/check dev tools (docker, direnv, postgres client...) | `/analyze`, then `/update`; edit `config/workstation.json` for new tools |
 | laptop hot, fans quiet or "not spinning" | `/analyze`; if `Thermal profile` warns, ask the user, then `governance thermal --yes` |
-| machine froze / crashed | `/analyze` with journal access; an `NVIDIA ACPI crash` finding means `governance update --apply --nvidia-open` (see `docs/history/2026-12-01-nvidia-acpi-freezes.md`) |
+| machine froze / crashed | `/analyze` with journal access; an `NVIDIA ACPI crash` finding: read `docs/history/2026-12-01-nvidia-acpi-freezes.md` (do **not** use `--nvidia-open` on kernel 6.12.118: it does not build) |
 
 Every `analyze` and `update --apply` ends by telling the user **what was fixed, what is still pending and what
 is new** on the machine (comparison with `reports/latest-snapshot.json`). Always relay that summary to the user.
@@ -86,8 +86,9 @@ Community-reported problems for this GPU on Debian 13, with sources, are in
 - **Laptop freezes (frozen screen, cursor still moves, only the power button works):** look for an `Oops` in
   `rm_acpi_notify [nvidia]`. Root cause: the proprietary module's ACPI notify handler is not reentrant and
   kernel 6.8+ runs notifications in parallel. It happens with and without `modeset=1` (7 freezes on 2026-12-01
-  evening with modeset off; the morning's modeset diagnosis was only an aggravating factor). Fix:
-  `governance update --apply --nvidia-open`, then reboot. See `docs/history/2026-12-01-nvidia-acpi-freezes.md`.
+  evening with modeset off; the morning's modeset diagnosis was only an aggravating factor). The open module
+  (`--nvidia-open`) does **not** build on Debian kernel 6.12.118 and left the machine without a driver once; the
+  tool now rolls back failed switches. See `docs/history/2026-12-01-nvidia-acpi-freezes.md`.
   `/analyze` detects crashes through `/proc/sys/kernel/tainted` (no root) and the journal (`adm` group).
 - **Reading logs as root:** `pkexec` works (graphical prompt). For the boot that froze use
   `journalctl -b -1 -k`. The user is in the `adm` group since 2026-12-01 (effective after a new login;
