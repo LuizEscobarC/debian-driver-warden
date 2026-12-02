@@ -151,7 +151,7 @@ impl Journal {
                 assessment.add(Finding::failure(
                     "NVIDIA ACPI crash",
                     format!(
-                        "The NVIDIA driver crashed handling firmware ACPI notifications in the {label} (known bug: kernel 6.8+ runs them in parallel). Switch to the open kernel module: `governance update --apply --nvidia-open`"
+                        "The NVIDIA driver crashed handling firmware ACPI notifications in the {label} (known bug: kernel 6.8+ runs them in parallel). See docs/history/2026-12-01-nvidia-acpi-freezes.md: the open module (`--nvidia-open`) does not build on Debian kernel 6.12.118"
                     ),
                 ));
             }
@@ -258,7 +258,7 @@ mod tests {
         assert!(crashes.message().contains("NVIDIA"));
         assert_eq!(finding(&assessment, "Last shutdown").map(Finding::severity), Some(Severity::Warning));
         let advice = finding(&assessment, "NVIDIA ACPI crash").expect("acpi advice");
-        assert!(advice.message().contains("--nvidia-open"));
+        assert!(advice.message().contains("nvidia-acpi-freezes"));
     }
 
     #[test]

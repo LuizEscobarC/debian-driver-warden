@@ -48,6 +48,23 @@ already enrolled MOK key:
 ./target/release/governance update --apply --nvidia-open
 ```
 
+### Attempt 1: open kernel module — failed to build
+
+`governance update --apply --nvidia-open` removed `nvidia-kernel-dkms` and installed `nvidia-open-kernel-dkms`,
+whose DKMS build failed against Debian kernel 6.12.118:
+
+```
+nvidia/nv-pci.c:237:9: error: too few arguments to function ‘pci_resize_resource’
+```
+
+The Debian point release changed `pci_resize_resource()` and the open module 550.163.01 has not caught up (the
+proprietary module of the same version builds fine). The machine was left with no installable NVIDIA module and a
+half-configured package that made `apt-get full-upgrade` fail. Do not reboot in that state.
+
+The tool was fixed (`bb9b97e`): a half-installed flavor is detected and repaired before `full-upgrade` even without
+options, and a failed switch reinstalls the previous flavor. `governance update --apply` then restored
+`nvidia-kernel-dkms`, built and signed it for 6.12.118.
+
 Alternatives considered: a community mutex patch in `nv-acpi.c` (unofficial, must be redone on every driver
 update) and waiting for a fixed proprietary driver.
 
