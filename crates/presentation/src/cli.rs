@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 
 use domain::shared::NvidiaFlavor;
-use domain::update::UpdateOptions;
+use domain::update::{NvidiaToggle, UpdateOptions};
 
 pub const USAGE: &str = "governance — driver, firmware and update governance for Debian 13
 
 USAGE:
     governance analyze [--output FILE | --directory DIR] [--notify]
     governance update [--apply] [--firmware] [--no-nvidia] [--no-workstation]
-                      [--nvidia-open | --nvidia-proprietary]
+                      [--nvidia-open | --nvidia-proprietary] [--nvidia-off | --nvidia-on]
     governance guard        PreToolUse hook (reads the Claude Code JSON event on stdin)
     governance audit        PostToolUse hook (reads the Claude Code JSON event on stdin)
     governance thermal [--yes] [--set PROFILE]
@@ -94,6 +94,8 @@ fn parse_update(args: &[String]) -> Result<UpdateOptions, String> {
         "--no-workstation" => Ok(UpdateOptions { include_workstation: false, ..options }),
         "--nvidia-open" => Ok(UpdateOptions { nvidia_flavor: Some(NvidiaFlavor::Open), ..options }),
         "--nvidia-proprietary" => Ok(UpdateOptions { nvidia_flavor: Some(NvidiaFlavor::Proprietary), ..options }),
+        "--nvidia-off" => Ok(UpdateOptions { nvidia_toggle: Some(NvidiaToggle::Disable), ..options }),
+        "--nvidia-on" => Ok(UpdateOptions { nvidia_toggle: Some(NvidiaToggle::Enable), ..options }),
         other => Err(format!("unknown option for update: {other}")),
     })
 }
@@ -148,7 +150,8 @@ mod tests {
                 flash_firmware: true,
                 include_nvidia: false,
                 include_workstation: false,
-                nvidia_flavor: None
+                nvidia_flavor: None,
+                nvidia_toggle: None
             }))
         );
     }
@@ -157,6 +160,12 @@ mod tests {
     fn parses_nvidia_flavor_switch() {
         let Ok(Command::Update(options)) = parse(&args("update --apply --nvidia-open")) else { panic!("update") };
         assert_eq!(options.nvidia_flavor, Some(NvidiaFlavor::Open));
+    }
+
+    #[test]
+    fn parses_nvidia_toggle() {
+        let Ok(Command::Update(options)) = parse(&args("update --apply --nvidia-off")) else { panic!("update") };
+        assert_eq!(options.nvidia_toggle, Some(NvidiaToggle::Disable));
     }
 
     #[test]

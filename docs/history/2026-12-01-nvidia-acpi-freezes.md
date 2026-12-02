@@ -42,6 +42,9 @@ Community reports with the same trace and the same laptop model:
 ## Fix
 
 Still open. The community-recommended route (the open kernel module) does not build on this kernel, see below.
+After another freeze at 21:29 (same trace, 17 minutes into the boot) the user chose to **turn the NVIDIA GPU off**
+for now rather than patch the driver: `governance update --apply --nvidia-off` (Intel only, HDMI off, reversible
+with `--nvidia-on`). The community mutex patch in `nv-acpi.c` remains the candidate fix.
 
 ### Attempt 1: open kernel module — failed to build
 

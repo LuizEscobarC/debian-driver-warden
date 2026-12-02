@@ -69,6 +69,7 @@ pub struct NvidiaState {
     pub kernel: Option<Version>,
     pub backports_kernels: Vec<String>,
     pub session: Session,
+    pub disabled_on_purpose: bool,
 }
 
 impl NvidiaState {
@@ -182,6 +183,12 @@ impl NvidiaState {
 impl Assessable for NvidiaState {
     fn assess(&self) -> Assessment {
         let mut assessment = Assessment::of("NVIDIA GPU");
+        if self.disabled_on_purpose {
+            return assessment.with_finding(Finding::info(
+                "NVIDIA GPU",
+                "Driver disabled on purpose (Intel only, HDMI off). Re-enable: `governance update --apply --nvidia-on`",
+            ));
+        }
         self.assess_driver(&mut assessment);
         self.assess_compatibility(&mut assessment);
         if let NvidiaDriver::Proprietary { version, parameters: Some(parameters), .. } = &self.driver {
@@ -231,6 +238,7 @@ mod tests {
             kernel: Some(kernel),
             backports_kernels: vec![],
             session,
+            disabled_on_purpose: false,
         }
     }
 
@@ -271,6 +279,16 @@ mod tests {
     fn kernel_612_with_driver_550_is_compatible() {
         let assessment = state(Modeset::Disabled, Session::X11, Version::new(6, 12)).assess();
         assert_eq!(severity_of(&assessment, "Kernel vs driver"), Severity::Ok);
+    }
+
+    #[test]
+    fn a_gpu_disabled_on_purpose_is_informational() {
+        let mut disabled = state(Modeset::Disabled, Session::X11, Version::new(6, 12));
+        disabled.disabled_on_purpose = true;
+        disabled.driver = NvidiaDriver::Unavailable { driver_in_use: None };
+        let assessment = disabled.assess();
+        assert_eq!(assessment.findings().len(), 1);
+        assert_eq!(assessment.findings()[0].severity(), Severity::Info);
     }
 
     #[test]

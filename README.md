@@ -29,7 +29,7 @@ cargo test --workspace
 |---|---|
 | `governance analyze [--output FILE \| --directory DIR] [--notify]` | Read-only self-analysis. Markdown report plus **what was fixed, what is still pending and what is new** since the previous analysis; exit code 0 up to date, 1 warnings, 2 failures |
 | `governance update` | Simulation: shows the plan, upgradable packages, NVIDIA driver state and firmware |
-| `governance update --apply [--firmware] [--no-nvidia] [--no-workstation] [--nvidia-open \| --nvidia-proprietary]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
+| `governance update --apply [--firmware] [--no-nvidia] [--no-workstation] [--nvidia-open \| --nvidia-proprietary] [--nvidia-off \| --nvidia-on]` | Diagnoses the machine, applies the plan as root (re-executes itself through `pkexec`; firmware only on AC power), diagnoses again and prints **what was fixed on this machine** |
 | `governance guard` | Claude Code PreToolUse hook: blocks dangerous Bash commands (exit 2) |
 | `governance audit` | Claude Code PostToolUse hook: appends each Bash command to `.claude/logs/audit.jsonl` |
 | `governance thermal [--yes] [--set PROFILE]` | Measures temperature and fans for ~10 s; when the CPU reaches 90°C with the fans below 75% of their maximum and a `performance` platform profile exists, asks to switch (`powerprofilesctl set performance`) and measures again |
@@ -90,7 +90,20 @@ G15 5530 with driver 550), it corrupts memory and the desktop freezes while the 
 ```
 
 The switch installs `nvidia-open-kernel-dkms` and removes `nvidia-kernel-dkms` in one apt transaction; the
-DKMS module is signed with the already enrolled MOK key, so no new enrollment is needed.
+DKMS module is signed with the already enrolled MOK key, so no new enrollment is needed. On Debian kernel 6.12.118
+the open module 550.163.01 does **not** build; a failed switch is rolled back automatically.
+
+Until a fixed driver is available, the NVIDIA GPU can be turned off (Intel only; on the G15 the HDMI port goes dark
+because it is wired to the NVIDIA GPU):
+
+```bash
+./target/release/governance update --apply --nvidia-off   # then reboot
+./target/release/governance update --apply --nvidia-on    # undo, then reboot
+```
+
+`--nvidia-off` writes `/etc/modprobe.d/00-debian-driver-warden-nvidia-off.conf` (it must sort before Debian's
+`nvidia.conf`, because modprobe runs the first `install` rule it finds), lets the idle GPU power down through a
+udev rule and regenerates the initramfs. Packages stay installed.
 
 ## Cooling: fans that do not ramp up
 

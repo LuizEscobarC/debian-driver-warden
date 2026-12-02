@@ -3,17 +3,31 @@ use crate::shared::NvidiaFlavor;
 use crate::workstation::Repository;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NvidiaToggle {
+    Disable,
+    Enable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UpdateOptions {
     pub apply: bool,
     pub flash_firmware: bool,
     pub include_nvidia: bool,
     pub include_workstation: bool,
     pub nvidia_flavor: Option<NvidiaFlavor>,
+    pub nvidia_toggle: Option<NvidiaToggle>,
 }
 
 impl Default for UpdateOptions {
     fn default() -> Self {
-        Self { apply: false, flash_firmware: false, include_nvidia: true, include_workstation: true, nvidia_flavor: None }
+        Self {
+            apply: false,
+            flash_firmware: false,
+            include_nvidia: true,
+            include_workstation: true,
+            nvidia_flavor: None,
+            nvidia_toggle: None,
+        }
     }
 }
 
@@ -24,6 +38,7 @@ pub struct UpdateContext {
     pub nvidia_driver_installed: bool,
     pub nvidia_flavor_installed: Option<NvidiaFlavor>,
     pub nvidia_flavor_broken: Option<NvidiaFlavor>,
+    pub nvidia_disabled: bool,
     pub repositories_lack_non_free: bool,
     pub secure_boot_enabled: bool,
     pub on_ac: bool,
@@ -45,6 +60,22 @@ impl UpdateContext {
     pub fn flavor_switch(&self, options: &UpdateOptions) -> Option<NvidiaFlavor> {
         let target = options.nvidia_flavor.or(self.nvidia_flavor_broken.map(NvidiaFlavor::other))?;
         (self.nvidia_flavor_installed != Some(target) || self.nvidia_flavor_broken.is_some()).then_some(target)
+    }
+
+    pub fn nvidia_toggle_step(&self, options: &UpdateOptions) -> Option<Step> {
+        match (options.nvidia_toggle?, self.nvidia_disabled) {
+            (NvidiaToggle::Disable, false) => Some(Step::DisableNvidia),
+            (NvidiaToggle::Enable, true) => Some(Step::EnableNvidia),
+            _ => None,
+        }
+    }
+
+    pub fn nvidia_active_after(&self, options: &UpdateOptions) -> bool {
+        match options.nvidia_toggle {
+            Some(NvidiaToggle::Disable) => false,
+            Some(NvidiaToggle::Enable) => true,
+            None => !self.nvidia_disabled,
+        }
     }
 
     pub fn flavor_to_restore_on_failure(&self, target: NvidiaFlavor) -> Option<NvidiaFlavor> {
@@ -78,7 +109,8 @@ impl UpdatePlan {
             steps.push(Step::AddThirdPartyRepositories);
         }
         steps.push(Step::RefreshIndexes);
-        let switching = options.include_nvidia && context.nvidia_gpu_present && context.flavor_switch(options).is_some();
+        let nvidia = options.include_nvidia && context.nvidia_gpu_present && context.nvidia_active_after(options);
+        let switching = nvidia && context.flavor_switch(options).is_some();
         if switching {
             steps.push(Step::SwitchNvidiaFlavor);
         }
@@ -86,8 +118,11 @@ impl UpdatePlan {
         if workstation && !context.missing_workstation_packages.is_empty() {
             steps.push(Step::InstallWorkstationPackages);
         }
-        if options.include_nvidia && context.nvidia_gpu_present {
+        if nvidia {
             steps.extend([Step::InstallNvidiaDriver, Step::RebuildModules]);
+        }
+        if context.nvidia_gpu_present {
+            steps.extend(context.nvidia_toggle_step(options));
         }
         if context.secure_boot_enabled {
             steps.push(Step::EnrollDkmsKey);
@@ -167,6 +202,7 @@ mod tests {
             nvidia_driver_installed: true,
             nvidia_flavor_installed: Some(NvidiaFlavor::Proprietary),
             nvidia_flavor_broken: None,
+            nvidia_disabled: false,
             repositories_lack_non_free: false,
             secure_boot_enabled: true,
             on_ac: false,
@@ -253,6 +289,25 @@ mod tests {
     fn a_failed_switch_restores_the_flavor_that_worked() {
         assert_eq!(context().flavor_to_restore_on_failure(NvidiaFlavor::Open), Some(NvidiaFlavor::Proprietary));
         assert_eq!(context().flavor_to_restore_on_failure(NvidiaFlavor::Proprietary), None);
+    }
+
+    #[test]
+    fn disabling_nvidia_skips_driver_steps() {
+        let options = UpdateOptions { nvidia_toggle: Some(NvidiaToggle::Disable), ..UpdateOptions::default() };
+        let plan = UpdatePlan::build(&context(), &options);
+        assert!(plan.steps().contains(&Step::DisableNvidia));
+        assert!(!plan.steps().contains(&Step::InstallNvidiaDriver));
+    }
+
+    #[test]
+    fn a_disabled_gpu_stays_off_until_re_enabled() {
+        let disabled = UpdateContext { nvidia_disabled: true, ..context() };
+        let plain = UpdatePlan::build(&disabled, &UpdateOptions::default());
+        assert!(!plain.steps().iter().any(|s| matches!(s, Step::InstallNvidiaDriver | Step::DisableNvidia)));
+        let options = UpdateOptions { nvidia_toggle: Some(NvidiaToggle::Enable), ..UpdateOptions::default() };
+        let enable = UpdatePlan::build(&disabled, &options);
+        assert!(enable.steps().contains(&Step::EnableNvidia));
+        assert!(enable.steps().contains(&Step::InstallNvidiaDriver));
     }
 
     #[test]

@@ -81,6 +81,7 @@ impl UpdateInspector for DebianUpdateInspector {
             nvidia_driver_installed: self.process.succeeds("dpkg", &["-s", "nvidia-driver"]),
             nvidia_flavor_installed: self.installed_flavor(),
             nvidia_flavor_broken: self.broken_flavor(),
+            nvidia_disabled: super::nvidia_disabled(),
             repositories_lack_non_free: Self::lacks_non_free(&files::read(SOURCES_LIST).unwrap_or_default()),
             secure_boot_enabled: self.process.text("mokutil", &["--sb-state"]).contains("enabled"),
             on_ac: Self::on_ac(),

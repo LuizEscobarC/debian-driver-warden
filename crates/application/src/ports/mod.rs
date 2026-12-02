@@ -17,6 +17,6 @@ pub use policy::PolicyContextSource;
 pub use scheduling::AnalysisScheduler;
 pub use thermal::{Confirmation, PowerProfiles};
 pub use update::{
-    DebianRepositories, DkmsModules, FirmwareUpdater, HomeMaintenance, MokEnroller, PackageManager, ProgressLog,
-    RebootIndicator, RepositoryRegistrar, UpdateInspector,
+    DebianRepositories, DkmsModules, FirmwareUpdater, HomeMaintenance, MokEnroller, NvidiaSwitch, PackageManager,
+    ProgressLog, RebootIndicator, RepositoryRegistrar, UpdateInspector,
 };

@@ -140,6 +140,7 @@ impl Source for NvidiaSource {
             kernel: Version::parse(&session::kernel_release()),
             backports_kernels: self.backports_kernels(),
             session: session::current(),
+            disabled_on_purpose: crate::update::nvidia_disabled(),
         }))
     }
 }

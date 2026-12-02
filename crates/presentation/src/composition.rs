@@ -19,8 +19,8 @@ use infrastructure::diagnostics::{
 use infrastructure::policy::DpkgPolicyContext;
 use infrastructure::scheduling::SystemdUserScheduler;
 use infrastructure::update::{
-    AptPackageManager, DebianUpdateInspector, DkmsCli, FwupdUpdater, MokutilEnroller, RebootRequiredFile,
-    SourcesListRepositories,
+    AptPackageManager, DebianUpdateInspector, DkmsCli, FwupdUpdater, ModprobeNvidiaSwitch, MokutilEnroller,
+    RebootRequiredFile, SourcesListRepositories,
 };
 use infrastructure::workstation::{FingerprintedRepositoryRegistrar, HomeFixer, TargetUser, WorkstationSource};
 
@@ -86,6 +86,7 @@ pub fn update_system(log: Rc<dyn ProgressLog>) -> UpdateSystem {
         repositories: Box::new(SourcesListRepositories),
         third_party: Box::new(FingerprintedRepositoryRegistrar::default()),
         home: Box::new(HomeFixer::new(TargetUser::resolve())),
+        gpu: Box::new(ModprobeNvidiaSwitch::new(Rc::clone(&log))),
         packages: Box::new(AptPackageManager::new(Rc::clone(&log))),
         modules: Box::new(DkmsCli::default()),
         mok: Box::new(MokutilEnroller::default()),

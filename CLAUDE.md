@@ -88,7 +88,10 @@ Community-reported problems for this GPU on Debian 13, with sources, are in
   kernel 6.8+ runs notifications in parallel. It happens with and without `modeset=1` (7 freezes on 2026-12-01
   evening with modeset off; the morning's modeset diagnosis was only an aggravating factor). The open module
   (`--nvidia-open`) does **not** build on Debian kernel 6.12.118 and left the machine without a driver once; the
-  tool now rolls back failed switches. See `docs/history/2026-12-01-nvidia-acpi-freezes.md`.
+  tool now rolls back failed switches. Current mitigation: `governance update --apply --nvidia-off` (Intel only,
+  HDMI off) until a fixed driver exists. See `docs/history/2026-12-01-nvidia-acpi-freezes.md`.
+- **modprobe.d precedence:** when two files define `install <module>`, modprobe runs the one from the file that sorts
+  first. A plain `blacklist` does not stop Debian's `install nvidia modprobe -i nvidia-current` rule.
   `/analyze` detects crashes through `/proc/sys/kernel/tainted` (no root) and the journal (`adm` group).
 - **Reading logs as root:** `pkexec` works (graphical prompt). For the boot that froze use
   `journalctl -b -1 -k`. The user is in the `adm` group since 2026-12-01 (effective after a new login;

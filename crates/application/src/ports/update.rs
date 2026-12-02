@@ -42,6 +42,11 @@ pub trait HomeMaintenance {
     fn hook_direnv(&self) -> Result<String, OperationalError>;
 }
 
+pub trait NvidiaSwitch {
+    fn disable(&self) -> Result<Vec<String>, OperationalError>;
+    fn enable(&self) -> Result<Vec<String>, OperationalError>;
+}
+
 pub trait RebootIndicator {
     fn reboot_pending(&self) -> bool;
 }
