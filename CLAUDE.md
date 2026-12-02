@@ -97,9 +97,9 @@ Community-reported problems for this GPU on Debian 13, with sources, are in
   tool now rolls back failed switches. Fix applied on 2026-12-01: a mutex around `rm_acpi_notify`
   (`--nvidia-acpi-patch`). Fallback: `--nvidia-off` (Intel only, HDMI off). See
   `docs/history/2026-12-01-nvidia-acpi-freezes.md`.
+  `/analyze` detects crashes through `/proc/sys/kernel/tainted` (no root) and the journal (`adm` group).
 - **modprobe.d precedence:** when two files define `install <module>`, modprobe runs the one from the file that sorts
   first. A plain `blacklist` does not stop Debian's `install nvidia modprobe -i nvidia-current` rule.
-  `/analyze` detects crashes through `/proc/sys/kernel/tainted` (no root) and the journal (`adm` group).
 - **Reading logs as root:** `pkexec` works (graphical prompt). For the boot that froze use
   `journalctl -b -1 -k`. The user is in the `adm` group since 2026-12-01 (effective after a new login;
   until then run `sg adm -c '...'`).
