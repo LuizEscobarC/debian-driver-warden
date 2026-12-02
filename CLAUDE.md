@@ -31,7 +31,7 @@ command), so rebuild before doing anything risky.
 | update drivers/system/firmware | skill `/update` (simulate → confirm → apply → reboot → `/analyze`) |
 | install/check dev tools (docker, direnv, postgres client...) | `/analyze`, then `/update`; edit `config/workstation.json` for new tools |
 | laptop hot, fans quiet or "not spinning" | `/analyze`; if `Thermal profile` warns, ask the user, then `governance thermal --yes` |
-| machine froze / crashed | `/analyze` with journal access, then `docs/history/2026-12-01-nvidia-modeset-freeze.md` |
+| machine froze / crashed | `/analyze` with journal access; an `NVIDIA ACPI crash` finding means `governance update --apply --nvidia-open` (see `docs/history/2026-12-01-nvidia-acpi-freezes.md`) |
 
 Every `analyze` and `update --apply` ends by telling the user **what was fixed, what is still pending and what
 is new** on the machine (comparison with `reports/latest-snapshot.json`). Always relay that summary to the user.
