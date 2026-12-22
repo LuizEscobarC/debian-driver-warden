@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use domain::keyboard::RgbColor;
 use domain::shared::NvidiaFlavor;
 use domain::update::{NvidiaToggle, UpdateOptions};
 
@@ -14,6 +15,7 @@ USAGE:
     governance audit        PostToolUse hook (reads the Claude Code JSON event on stdin)
     governance driver [--ask]   identify the right NVIDIA driver; --ask consults Claude on unknown cases
     governance thermal [--yes] [--set PROFILE]
+    governance keyboard [--color RRGGBB]   light the RGB keyboard (default ff0000) and keep it after reboot
     governance schedule install|remove
     governance help
 
@@ -54,6 +56,7 @@ pub enum Command {
     Schedule(ScheduleAction),
     Thermal(ThermalAction),
     Driver { ask: bool },
+    Keyboard(RgbColor),
     Help,
 }
 
@@ -66,6 +69,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         "audit" => Ok(Command::Audit),
         "schedule" => parse_schedule(rest).map(Command::Schedule),
         "thermal" => parse_thermal(rest).map(Command::Thermal),
+        "keyboard" => parse_keyboard(rest).map(Command::Keyboard),
         "driver" => match rest {
             [] => Ok(Command::Driver { ask: false }),
             [flag] if flag == "--ask" => Ok(Command::Driver { ask: true }),
@@ -115,6 +119,14 @@ fn parse_thermal(args: &[String]) -> Result<ThermalAction, String> {
         ["--yes"] | ["-y"] => Ok(ThermalAction::Tune { assume_yes: true }),
         ["--set", profile] => Ok(ThermalAction::Set((*profile).to_owned())),
         _ => Err("thermal accepts --yes or --set PROFILE".to_owned()),
+    }
+}
+
+fn parse_keyboard(args: &[String]) -> Result<RgbColor, String> {
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        [] => Ok(RgbColor::RED),
+        ["--color", color] => color.parse(),
+        _ => Err("keyboard accepts only --color RRGGBB".to_owned()),
     }
 }
 
@@ -194,6 +206,16 @@ mod tests {
             Ok(Command::Thermal(ThermalAction::Set("balanced".into())))
         );
         assert!(parse(&args("thermal --set")).is_err());
+    }
+
+    #[test]
+    fn parses_keyboard_color() {
+        assert_eq!(parse(&args("keyboard")), Ok(Command::Keyboard(RgbColor::RED)));
+        assert_eq!(
+            parse(&args("keyboard --color 0000ff")),
+            Ok(Command::Keyboard(RgbColor { red: 0, green: 0, blue: 255 }))
+        );
+        assert!(parse(&args("keyboard --color blue")).is_err());
     }
 
     #[test]

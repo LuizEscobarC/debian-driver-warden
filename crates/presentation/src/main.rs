@@ -18,6 +18,7 @@ fn main() -> ExitCode {
         Ok(Command::Audit) => controllers::hooks::audit(),
         Ok(Command::Schedule(action)) => controllers::schedule::run(action),
         Ok(Command::Thermal(action)) => controllers::thermal::run(&action),
+        Ok(Command::Keyboard(color)) => controllers::keyboard::run(color, &args),
         Ok(Command::Help) => {
             println!("{}", cli::USAGE);
             0
