@@ -4,6 +4,7 @@ pub mod clock;
 pub mod diagnostics;
 pub mod driver;
 mod files;
+pub mod keyboard;
 pub mod notification;
 pub mod policy;
 pub mod privileges;

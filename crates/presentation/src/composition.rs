@@ -3,9 +3,10 @@ use std::rc::Rc;
 
 use application::ports::ProgressLog;
 use application::use_cases::{
-    AdviseDriver, AnalyzeSystem, EvaluateCommand, Inspection, RecordAudit, RemediateSystem, ScheduleAnalysis, SourceInspection,
+    AdviseDriver, AnalyzeSystem, EvaluateCommand, Inspection, RecordAudit, RemediateSystem, ScheduleAnalysis, SetKeyboardColor, SourceInspection,
     TrackedAnalysis, TuneThermalProfile, UpdatePorts, UpdateSystem,
 };
+use infrastructure::keyboard::{KeyboardSource, UdevKeyboardLighting};
 use infrastructure::thermal::{PowerProfilesCtl, ThermalSource};
 use infrastructure::archive::JsonSnapshotArchive;
 use domain::policy::Policy;
@@ -39,6 +40,10 @@ pub fn tune_thermal_profile() -> TuneThermalProfile {
     TuneThermalProfile::new(Box::new(thermal_source(TUNING_SAMPLES)), Box::new(PowerProfilesCtl::default()))
 }
 
+pub fn set_keyboard_color() -> SetKeyboardColor {
+    SetKeyboardColor::new(Box::new(KeyboardSource), Box::new(UdevKeyboardLighting::default()))
+}
+
 fn inspection<S: application::ports::Source + 'static>(source: S) -> Box<dyn Inspection> {
     Box::new(SourceInspection::new(source))
 }
@@ -56,6 +61,7 @@ pub fn analyze_system() -> AnalyzeSystem {
             inspection(BluezSource::default()),
             inspection(Video4LinuxSource::default()),
             inspection(InputDevicesSource),
+            inspection(KeyboardSource),
             inspection(SysfsPowerSource),
             inspection(thermal_source(THERMAL_SAMPLES)),
             inspection(StorageSource::default()),

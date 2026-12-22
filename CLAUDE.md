@@ -32,6 +32,7 @@ command), so rebuild before doing anything risky.
 | install/check dev tools (docker, direnv, postgres client...) | `/analyze`, then `/update`; edit `config/workstation.json` for new tools |
 | laptop hot, fans quiet or "not spinning" | `/analyze`; if `Thermal profile` warns, ask the user, then `governance thermal --yes` |
 | machine froze / crashed | `/analyze` with journal access; an `NVIDIA ACPI crash` finding: `governance driver`, then `governance update --apply --nvidia-acpi-patch` (do **not** use `--nvidia-open` on kernel 6.12.118: it does not build) |
+| keyboard backlight off / not red | `/analyze`; if `Keyboard backlight` warns, ask the user, then `governance keyboard` |
 | which driver / wrong driver / driver for another machine | `governance driver`; on an unknown case follow rule 16 |
 
 Every `analyze` and `update --apply` ends by telling the user **what was fixed, what is still pending and what
@@ -77,7 +78,7 @@ Bash command to `.claude/logs/audit.jsonl`. Both are wired in `.claude/settings.
 
 - Clean Architecture with horizontal slices: `domain` ← `application` ← `infrastructure` ← `presentation`.
   Cargo enforces the dependency rule; never add an inner → outer dependency. See `docs/architecture.md`.
-- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`, `workstation`, `thermal`, `driver`.
+- DDD bounded contexts in `domain`: `diagnostics`, `update`, `policy`, `audit`, `scheduling`, `workstation`, `thermal`, `driver`, `keyboard`.
 - Business rules live in the domain and are unit tested there. Infrastructure only collects facts.
 - No comments in code: names carry the intent. Small functions, SOLID, OO where it fits, functional otherwise.
 - New check = new fact type implementing `Assessable` + new `Source` adapter + one line in

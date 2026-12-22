@@ -1,6 +1,7 @@
 pub mod audit;
 pub mod diagnostics;
 pub mod driver;
+pub mod keyboard;
 pub mod policy;
 pub mod scheduling;
 pub mod shared;
